@@ -1,0 +1,9 @@
+{
+  "name": "chitloom-services",
+  "version": "1.0.0",
+  "description": "Chitloom Zambia — Find trusted local service providers",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

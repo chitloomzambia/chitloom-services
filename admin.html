@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chitloom Services — Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #F8FAF8; --card: #FFFFFF; --border: #DCE6E0;
+      --text: #13221C; --muted: #5A7066;
+      --brand: #1F4A38; --brand-dark: #153528; --accent: #E69512; --accent-soft: #FDF3E1;
+      --mint: #1D8A63; --mint-soft: #E3F5EE; --danger: #C9372C; --danger-soft: #FDECEB;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); padding: 32px 18px; line-height: 1.5; }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    h1 { color: var(--brand); font-size: 1.7rem; margin-bottom: 4px; }
+    .sub { color: var(--muted); margin-bottom: 22px; font-size: 0.9rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 22px; margin-bottom: 18px; }
+    .card h2 { color: var(--brand); font-size: 1.1rem; margin-bottom: 14px; }
+    input, select, textarea { width: 100%; padding: 10px 12px; margin-bottom: 10px; border-radius: 8px; border: 1px solid var(--border); font-family: inherit; font-size: 0.9rem; background: var(--bg); }
+    button { background: var(--brand); color: #fff; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; font-family: inherit; }
+    button:hover { background: var(--brand-dark); }
+    button.accent { background: var(--accent); color: #1F1300; }
+    button.danger { background: var(--danger-soft); color: var(--danger); border: 1px solid #F3B6B1; }
+    button.danger:hover { background: #FAD5D3; }
+    button.small { padding: 6px 10px; font-size: 0.76rem; }
+    .error { color: #B42318; font-size: 0.85rem; margin-top: 6px; }
+    .hidden { display: none !important; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .stat .num { font-size: 1.7rem; font-weight: 800; color: var(--brand); }
+    .stat .label { color: var(--muted); font-size: 0.8rem; }
+    .admin-tabs { display: flex; gap: 8px; border-bottom: 2px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
+    .admin-tab { padding: 10px 18px; font-weight: 700; font-size: 0.92rem; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; }
+    .admin-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
+    .cat-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .cat-chip { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); font-size: 0.82rem; font-weight: 600; cursor: pointer; color: var(--text); }
+    .cat-chip.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+    .pill.verified { background: var(--mint-soft); color: var(--mint); }
+    .pill.pending { background: var(--accent-soft); color: #9A6206; }
+    .pill.accepted { background: var(--mint-soft); color: var(--mint); }
+    .pill.completed { background: #E6EEFF; color: #2952CC; }
+    .pill.blocked { background: var(--danger-soft); color: var(--danger); }
+    .pill.type-client { background: #EEF2FF; color: #3730A3; }
+    .pill.type-provider { background: var(--mint-soft); color: var(--mint); }
+    .header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .empty { color: var(--muted); font-size: 0.88rem; padding: 12px 0; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(10, 22, 18, 0.55); display: none; align-items: center; justify-content: center; z-index: 60; padding: 18px; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: #fff; border: 1px solid var(--border); border-radius: 18px; padding: 26px; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .modal-head h3 { color: var(--brand); }
+    .modal-close { background: none; color: var(--muted); font-size: 1.2rem; padding: 4px 8px; }
+    .photo-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .photo-box { width: 110px; height: 90px; border-radius: 10px; border: 1px solid var(--border); object-fit: cover; background: var(--bg); }
+    .docs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0; }
+    .doc-slot { border: 1px dashed var(--border); border-radius: 12px; padding: 14px; background: var(--bg); }
+    .doc-slot h4 { font-size: 0.84rem; color: var(--brand); margin-bottom: 8px; }
+    .doc-preview { width: 100%; height: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); margin-top: 8px; background: #fff; }
+    .form-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 700px) { .stats { grid-template-columns: 1fr; } .docs-grid, .form-2col { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header-row">
+      <div>
+        <h1>Chitloom Services Admin</h1>
+        <p class="sub">Manage providers, clients, docs, blocks and deletions</p>
+      </div>
+      <button id="logout-btn" class="hidden" onclick="logout()">Log out</button>
+    </div>
+
+    <div id="login-box" class="card" style="max-width: 380px;">
+      <h2>Admin Login</h2>
+      <input id="email" type="email" value="admin@chitloom.zm" placeholder="admin@chitloom.zm" />
+      <input id="password" type="password" value="admin123" placeholder="Password" />
+      <button onclick="login()" style="width: 100%;">Sign in</button>
+      <div id="login-error" class="error"></div>
+    </div>
+
+    <div id="dashboard" class="hidden">
+      <div class="stats">
+        <div class="stat"><div class="num" id="stat-users">0</div><div class="label">Total users</div></div>
+        <div class="stat"><div class="num" id="stat-providers">0</div><div class="label">Provider profiles</div></div>
+        <div class="stat"><div class="num" id="stat-requests">0</div><div class="label">Service requests</div></div>
+      </div>
+
+      <div class="admin-tabs">
+        <div class="admin-tab active" id="atab-providers" onclick="switchAdminTab('providers')">🛠 Providers</div>
+        <div class="admin-tab" id="atab-clients" onclick="switchAdminTab('clients')">👥 Clients</div>
+        <div class="admin-tab" id="atab-requests" onclick="switchAdminTab('requests')">📋 Requests</div>
+        <div class="admin-tab" id="atab-blocked" onclick="switchAdminTab('blocked')">🚫 Blocked <span id="blocked-count"></span></div>
+      </div>
+
+      <div id="view-providers">
+        <div class="card">
+          <h2>Service Providers by Category</h2>
+          <div class="cat-filters" id="category-filters">
+            <div class="cat-chip active" data-cat="All" onclick="setCategoryFilter('All')">All</div>
+            <div class="cat-chip" data-cat="Plumbers" onclick="setCategoryFilter('Plumbers')">🔧 Plumbers</div>
+            <div class="cat-chip" data-cat="Electricians" onclick="setCategoryFilter('Electricians')">⚡ Electricians</div>
+            <div class="cat-chip" data-cat="Hairdressers" onclick="setCategoryFilter('Hairdressers')">💇 Hairdressers</div>
+            <div class="cat-chip" data-cat="Carpenters" onclick="setCategoryFilter('Carpenters')">🪚 Carpenters</div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Category</th><th>Area</th><th>Price</th><th>Docs</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="provider-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="view-clients" class="hidden">
+        <div class="card">
+          <h2>Registered Clients (Customers)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Phone</th><th>Location</th><th>Email</th><th>Requests</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="client-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="view-requests" class="hidden">
+        <div class="card">
+          <h2>All Service Requests</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Customer</th><th>Phone</th><th>Location</th><th>Category</th><th>Area</th><th>Description</th><th>Status</th><th>Provider</th></tr></thead>
+              <tbody id="request-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="view-blocked" class="hidden">
+        <div class="card">
+          <h2>🚫 Blocked Clients & Providers</h2>
+          <p style="color:var(--muted); font-size:0.86rem; margin-bottom:14px;">Everyone blocked on the platform is gathered here. Click <strong>Unblock</strong> to restore access.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Type</th><th>Name</th><th>Contact / Area</th><th>Reason / Blocked status</th><th>Action</th></tr></thead>
+              <tbody id="blocked-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="provider-modal">
+    <div class="modal">
+      <div class="modal-head"><h3 id="modal-provider-name">Provider Profile</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="client-modal">
+    <div class="modal">
+      <div class="modal-head"><h3 id="modal-client-name">Client Profile</h3><button class="modal-close" onclick="closeClientModal()">✕</button></div>
+      <div id="client-modal-content"></div>
+    </div>
+  </div>
+
+  <script>
+    const TOKEN_KEY = 'chitloom_services_admin_token';
+    let allProviders = [];
+    let allUsers = [];
+    let allRequests = [];
+    let allBlocked = [];
+    let currentCategory = 'All';
+    let editingProvider = null;
+    let editingClient = null;
+    let modalNrcDoc = '';
+    let modalCertDoc = '';
+
+    async function login() {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const err = document.getElementById('login-error');
+      err.textContent = '';
+      const res = await fetch('/api/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (!res.ok) { err.textContent = data.error || 'Login failed'; return; }
+      if (data.user.role !== 'admin') { err.textContent = 'Not an admin account'; return; }
+      localStorage.setItem(TOKEN_KEY, data.token);
+      showDashboard();
+    }
+
+    async function logout() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      await fetch('/api/logout', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      localStorage.removeItem(TOKEN_KEY);
+      location.reload();
+    }
+
+    function switchAdminTab(tab) {
+      ['providers', 'clients', 'requests', 'blocked'].forEach(t => {
+        document.getElementById('atab-' + t).classList.toggle('active', t === tab);
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+      });
+    }
+
+    function setCategoryFilter(cat) {
+      currentCategory = cat;
+      document.querySelectorAll('#category-filters .cat-chip').forEach(el => el.classList.toggle('active', el.dataset.cat === cat));
+      renderProviders();
+    }
+
+    function compressImage(file, maxSize = 700, quality = 0.75) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            let w = img.width, h = img.height;
+            if (w > h && w > maxSize) { h = Math.round((h * maxSize) / w); w = maxSize; }
+            else if (h > maxSize) { w = Math.round((w * maxSize) / h); h = maxSize; }
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function showDashboard() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) return;
+      const res = await fetch('/api/admin/overview', { headers: { 'Authorization': `Bearer ${token}` } });
+      if (!res.ok) { localStorage.removeItem(TOKEN_KEY); return; }
+      const d = await res.json();
+
+      document.getElementById('login-box').classList.add('hidden');
+      document.getElementById('dashboard').classList.remove('hidden');
+      document.getElementById('logout-btn').classList.remove('hidden');
+
+      document.getElementById('stat-users').textContent = d.totalUsers;
+      document.getElementById('stat-providers').textContent = d.totalProviders;
+      document.getElementById('stat-requests').textContent = d.totalRequests;
+
+      allProviders = d.providers;
+      allUsers = d.users;
+      allRequests = d.requests;
+      allBlocked = d.blockedList || [];
+
+      document.getElementById('blocked-count').textContent = allBlocked.length ? `(${allBlocked.length})` : '';
+
+      renderProviders();
+      renderClients();
+      renderRequests();
+      renderBlocked();
+    }
+
+    function renderProviders() {
+      const pRows = document.getElementById('provider-rows');
+      pRows.innerHTML = '';
+      const filtered = currentCategory === 'All' ? allProviders : allProviders.filter(p => p.category === currentCategory);
+      if (!filtered.length) { pRows.innerHTML = `<tr><td colspan="7" class="empty">No providers in this category yet.</td></tr>`; return; }
+      filtered.forEach(p => {
+        const tr = document.createElement('tr');
+        const docsCount = (p.nrcDoc ? 1 : 0) + (p.certDoc ? 1 : 0);
+        tr.innerHTML = `
+          <td><strong>${p.name}</strong></td>
+          <td>${p.category}</td>
+          <td>${p.area}</td>
+          <td>ZMW ${p.startingPrice}</td>
+          <td>${docsCount}/2 uploaded</td>
+          <td>
+            <span class="pill ${p.verified ? 'verified' : 'pending'}">${p.verified ? 'Verified' : 'Pending'}</span>
+            ${p.blocked ? `<span class="pill blocked">Blocked</span>` : ''}
+          </td>
+          <td style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button class="small" onclick="openProviderModal(${p.id})">View / Edit</button>
+            <button class="small accent" onclick="toggleVerify(${p.id})">${p.verified ? 'Unverify' : 'Verify'}</button>
+            <button class="small danger" onclick="toggleBlockProvider(${p.id})">${p.blocked ? 'Unblock' : 'Block'}</button>
+            <button class="small danger" onclick="deleteProvider(${p.id})">Delete</button>
+          </td>
+        `;
+        pRows.appendChild(tr);
+      });
+    }
+
+    function renderClients() {
+      const rows = document.getElementById('client-rows');
+      rows.innerHTML = '';
+      const customers = allUsers.filter(u => u.role === 'customer');
+      if (!customers.length) { rows.innerHTML = `<tr><td colspan="7" class="empty">No clients registered yet.</td></tr>`; return; }
+      customers.forEach(u => {
+        const reqs = allRequests.filter(r => r.customerId === u.id);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${u.name}</strong></td>
+          <td>${u.phone || '—'}</td>
+          <td>${u.location || '—'}</td>
+          <td>${u.email}</td>
+          <td>${reqs.length}</td>
+          <td><span class="pill ${u.blocked ? 'blocked' : 'verified'}">${u.blocked ? 'Blocked' : 'Active'}</span></td>
+          <td style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button class="small" onclick="openClientModal(${u.id})">View / Edit</button>
+            <button class="small danger" onclick="toggleBlockClient(${u.id})">${u.blocked ? 'Unblock' : 'Block'}</button>
+            <button class="small danger" onclick="deleteClient(${u.id})">Delete</button>
+          </td>
+        `;
+        rows.appendChild(tr);
+      });
+    }
+
+    function renderRequests() {
+      const rRows = document.getElementById('request-rows');
+      rRows.innerHTML = '';
+      if (!allRequests.length) { rRows.innerHTML = `<tr><td colspan="8" class="empty">No service requests yet.</td></tr>`; return; }
+      allRequests.forEach(r => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${r.customerName}</td>
+          <td>${r.customerPhone || '—'}</td>
+          <td>${r.customerLocation || '—'}</td>
+          <td>${r.category}</td>
+          <td>${r.area}</td>
+          <td>${r.description}</td>
+          <td><span class="pill ${r.status}">${r.status}</span></td>
+          <td>${r.acceptedProviderName || '—'}</td>
+        `;
+        rRows.appendChild(tr);
+      });
+    }
+
+    function renderBlocked() {
+      const rows = document.getElementById('blocked-rows');
+      rows.innerHTML = '';
+      if (!allBlocked.length) {
+        rows.innerHTML = `<tr><td colspan="5" class="empty">No blocked accounts. Everyone is active!</td></tr>`;
+        return;
+      }
+      allBlocked.forEach(b => {
+        const tr = document.createElement('tr');
+        const contact = b.type === 'client'
+          ? `${b.email || ''}${b.phone ? ' · ' + b.phone : ''}${b.location ? ' · ' + b.location : ''}`
+          : `${b.category || ''} · ${b.area || ''}${b.phone ? ' · ' + b.phone : ''}`;
+        tr.innerHTML = `
+          <td><span class="pill ${b.type === 'client' ? 'type-client' : 'type-provider'}">${b.type === 'client' ? 'Client' : 'Provider'}</span></td>
+          <td><strong>${b.name}</strong></td>
+          <td>${contact || '—'}</td>
+          <td><span class="pill blocked">Blocked</span></td>
+          <td>
+            <button class="small accent" onclick="${b.type === 'client' ? `toggleBlockClient(${b.id})` : `toggleBlockProvider(${b.id})`}">Unblock</button>
+          </td>
+        `;
+        rows.appendChild(tr);
+      });
+    }
+
+    // PROVIDER MODAL
+    function openProviderModal(id) {
+      const p = allProviders.find(x => x.id === id);
+      if (!p) return;
+      editingProvider = p;
+      modalNrcDoc = p.nrcDoc || '';
+      modalCertDoc = p.certDoc || '';
+      document.getElementById('modal-provider-name').textContent = p.name;
+
+      const workPhotosHtml = (p.workPhotos && p.workPhotos.length)
+        ? `<div style="margin-bottom:10px;"><strong style="font-size:0.82rem; color:var(--brand);">Work Photos</strong><div class="photo-row">${p.workPhotos.map(src => `<img src="${src}" class="photo-box" />`).join('')}</div></div>`
+        : '<p style="color:var(--muted); font-size:0.84rem; margin-bottom:10px;">No work photos uploaded yet.</p>';
+      const profilePicHtml = p.profilePic ? `<div class="photo-row"><img src="${p.profilePic}" class="photo-box" style="border-radius:50%; width:80px; height:80px;" /></div>` : '';
+
+      document.getElementById('modal-content').innerHTML = `
+        ${profilePicHtml}${workPhotosHtml}
+        <div class="form-2col">
+          <div><label style="font-size:0.78rem; font-weight:600; color:var(--brand);">Name</label><input id="ed-name" value="${p.name}" /></div>
+          <div><label style="font-size:0.78rem; font-weight:600; color:var(--brand);">Category</label>
+            <select id="ed-category">
+              <option value="Plumbers" ${p.category === 'Plumbers' ? 'selected' : ''}>Plumbers</option>
+              <option value="Electricians" ${p.category === 'Electricians' ? 'selected' : ''}>Electricians</option>
+              <option value="Hairdressers" ${p.category === 'Hairdressers' ? 'selected' : ''}>Hairdressers</option>
+              <option value="Carpenters" ${p.category === 'Carpenters' ? 'selected' : ''}>Carpenters</option>
+            </select>
+          </div>
+          <div><label style="font-size:0.78rem; font-weight:600; color:var(--brand);">Area</label><input id="ed-area" value="${p.area}" /></div>
+          <div><label style="font-size:0.78rem; font-weight:600; color:var(--brand);">Starting Price (ZMW)</label><input id="ed-price" type="number" value="${p.startingPrice}" /></div>
+          <div><label style="font-size:0.78rem; font-weight:600; color:var(--brand);">Phone</label><input id="ed-phone" value="${p.phone || ''}" /></div>
+        </div>
+        <label style="font-size:0.78rem; font-weight:600; color:var(--brand);">Bio</label>
+        <textarea id="ed-bio" rows="2">${p.bio || ''}</textarea>
+
+        <div class="docs-grid">
+          <div class="doc-slot">
+            <h4>🪪 NRC Copy</h4>
+            <input type="file" id="nrc-file" accept="image/*" />
+            <div id="nrc-preview-wrap">${modalNrcDoc ? `<img id="nrc-preview" src="${modalNrcDoc}" class="doc-preview" />` : '<p style="font-size:0.76rem; color:var(--muted);">No NRC uploaded</p>'}</div>
+          </div>
+          <div class="doc-slot">
+            <h4>📜 Certificate / Trade License</h4>
+            <input type="file" id="cert-file" accept="image/*" />
+            <div id="cert-preview-wrap">${modalCertDoc ? `<img id="cert-preview" src="${modalCertDoc}" class="doc-preview" />` : '<p style="font-size:0.76rem; color:var(--muted);">No certificate uploaded</p>'}</div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
+          <button onclick="saveProviderEdits()">Save Changes & Docs</button>
+          <button class="accent" onclick="toggleVerifyFromModal()">${p.verified ? 'Unverify' : 'Verify Provider'}</button>
+          <button class="danger" onclick="toggleBlockProviderFromModal()">${p.blocked ? 'Unblock' : 'Block Provider'}</button>
+        </div>
+      `;
+
+      document.getElementById('nrc-file').addEventListener('change', async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        modalNrcDoc = await compressImage(f, 700, 0.75);
+        document.getElementById('nrc-preview-wrap').innerHTML = `<img src="${modalNrcDoc}" class="doc-preview" />`;
+      });
+      document.getElementById('cert-file').addEventListener('change', async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        modalCertDoc = await compressImage(f, 700, 0.75);
+        document.getElementById('cert-preview-wrap').innerHTML = `<img src="${modalCertDoc}" class="doc-preview" />`;
+      });
+
+      document.getElementById('provider-modal').classList.add('open');
+    }
+
+    function closeModal() { document.getElementById('provider-modal').classList.remove('open'); }
+
+    async function saveProviderEdits() {
+      if (!editingProvider) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      const payload = {
+        name: document.getElementById('ed-name').value.trim(),
+        category: document.getElementById('ed-category').value,
+        area: document.getElementById('ed-area').value.trim(),
+        startingPrice: Number(document.getElementById('ed-price').value),
+        phone: document.getElementById('ed-phone').value.trim(),
+        bio: document.getElementById('ed-bio').value.trim(),
+        nrcDoc: modalNrcDoc, certDoc: modalCertDoc
+      };
+      const res = await fetch(`/api/admin/providers/${editingProvider.id}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) { closeModal(); showDashboard(); }
+      else alert('Could not save provider changes');
+    }
+
+    async function toggleVerify(id) {
+      const token = localStorage.getItem(TOKEN_KEY);
+      await fetch(`/api/admin/providers/${id}/verify`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      showDashboard();
+    }
+
+    async function toggleVerifyFromModal() {
+      if (!editingProvider) return;
+      await toggleVerify(editingProvider.id);
+      closeModal();
+    }
+
+    async function toggleBlockProvider(id) {
+      const token = localStorage.getItem(TOKEN_KEY);
+      await fetch(`/api/admin/providers/${id}/block`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      showDashboard();
+    }
+
+    async function toggleBlockProviderFromModal() {
+      if (!editingProvider) return;
+      await toggleBlockProvider(editingProvider.id);
+      closeModal();
+    }
+
+    async function deleteProvider(id) {
+      if (!confirm('Delete this provider permanently? This also removes their account and any accepted jobs.')) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      await fetch(`/api/admin/providers/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+      showDashboard();
+    }
+
+    // CLIENT MODAL
+    function openClientModal(id) {
+      const u = allUsers.find(x => x.id === id);
+      if (!u) return;
+      editingClient = u;
+      const reqs = allRequests.filter(r => r.customerId === u.id);
+      document.getElementById('modal-client-name').textContent = u.name;
+
+      const reqsHtml = reqs.length
+        ? `<div style="margin-top:14px;"><strong style="font-size:0.84rem; color:var(--brand);">Request History</strong>${reqs.map(r => `<div style="padding:8px 0; border-top:1px solid var(--border); font-size:0.85rem;"><strong>${r.category} — ${r.area}</strong> <span class="pill ${r.status}">${r.status}</span><div style="color:var(--muted); font-size:0.8rem;">${r.description}</div></div>`).join('')}</div>`
+        : '<p style="color:var(--muted); font-size:0.84rem; margin-top:12px;">No service requests made yet.</p>';
+
+      document.getElementById('client-modal-content').innerHTML = `
+        <div><label style="font-size:0.8rem; font-weight:600; color:var(--brand);">Full Name</label><input id="cl-name" value="${u.name}" /></div>
+        <div><label style="font-size:0.8rem; font-weight:600; color:var(--brand);">Phone Number</label><input id="cl-phone" value="${u.phone || ''}" /></div>
+        <div><label style="font-size:0.8rem; font-weight:600; color:var(--brand);">Physical Location / Address</label><input id="cl-location" value="${u.location || ''}" /></div>
+        <div><label style="font-size:0.8rem; font-weight:600; color:var(--brand);">Email Address</label><input id="cl-email" type="email" value="${u.email}" /></div>
+        <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
+          <button onclick="saveClientEdits()">Save Client Changes</button>
+          <button class="danger" onclick="toggleBlockClientFromModal()">${u.blocked ? 'Unblock Client' : 'Block Client'}</button>
+          <button class="danger" onclick="deleteClientFromModal()">Delete Client</button>
+        </div>
+        ${reqsHtml}
+      `;
+      document.getElementById('client-modal').classList.add('open');
+    }
+
+    function closeClientModal() { document.getElementById('client-modal').classList.remove('open'); }
+
+    async function saveClientEdits() {
+      if (!editingClient) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      const payload = {
+        name: document.getElementById('cl-name').value.trim(),
+        phone: document.getElementById('cl-phone').value.trim(),
+        location: document.getElementById('cl-location').value.trim(),
+        email: document.getElementById('cl-email').value.trim()
+      };
+      const res = await fetch(`/api/admin/users/${editingClient.id}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) { closeClientModal(); showDashboard(); }
+      else alert('Could not save client changes');
+    }
+
+    async function toggleBlockClient(id) {
+      const token = localStorage.getItem(TOKEN_KEY);
+      await fetch(`/api/admin/users/${id}/block`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      showDashboard();
+    }
+
+    async function toggleBlockClientFromModal() {
+      if (!editingClient) return;
+      await toggleBlockClient(editingClient.id);
+      closeClientModal();
+    }
+
+    async function deleteClient(id) {
+      if (!confirm('Delete this client permanently? Their requests will also be removed.')) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      await fetch(`/api/admin/users/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+      showDashboard();
+    }
+
+    async function deleteClientFromModal() {
+      if (!editingClient) return;
+      await deleteClient(editingClient.id);
+      closeClientModal();
+    }
+
+    showDashboard();
+  </script>
+</body>
+</html>

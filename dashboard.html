@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — Chitloom Zambia</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #F8FAF8; --bg-soft: #EDF3EF; --card: #FFFFFF;
+      --border: #DCE6E0; --text: #13221C; --muted: #5A7066;
+      --brand-green: #1F4A38; --brand-green-dark: #153528;
+      --accent: #E69512; --accent-hover: #D18408; --accent-soft: #FDF3E1;
+      --mint: #1D8A63; --mint-soft: #E3F5EE;
+      --danger: #C9372C; --danger-soft: #FDECEB;
+      --shadow: 0 14px 36px rgba(19, 34, 28, 0.08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    a { color: inherit; text-decoration: none; }
+    .hidden { display: none !important; }
+    .container { width: 100%; max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 16px 0; position: sticky; top: 0; z-index: 30; }
+    .header-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--brand-green); font-size: 1.1rem; }
+    .brand small { display: block; font-size: 0.6rem; letter-spacing: 0.14em; color: var(--muted); text-transform: uppercase; font-weight: 600; }
+    .user-box { display: flex; align-items: center; gap: 12px; font-size: 0.88rem; }
+    .user-box strong { color: var(--brand-green); }
+    .role-tag { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: var(--mint-soft); color: var(--mint); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; padding: 9px 16px; border-radius: 9px; font-weight: 600; font-size: 0.86rem; cursor: pointer; border: 1px solid transparent; font-family: inherit; transition: 0.15s; }
+    .btn-primary { background: var(--brand-green); color: #fff; }
+    .btn-primary:hover { background: var(--brand-green-dark); }
+    .btn-ghost { border-color: var(--border); background: #fff; color: var(--brand-green); }
+    .btn-ghost:hover { background: var(--bg-soft); }
+    .btn-accent { background: var(--accent); color: #1F1300; }
+    .btn-danger { background: var(--danger-soft); color: var(--danger); border: 1px solid #F3B6B1; }
+    .btn-danger:hover { background: #FAD5D3; }
+    .btn-busy { background: var(--accent-soft); color: #7A4E05; border: 1px solid #F3D19E; }
+    .btn-sm { padding: 7px 12px; font-size: 0.8rem; }
+
+    main { padding: 28px 0 64px; }
+    .page-intro { margin-bottom: 22px; }
+    .kicker { color: var(--accent-hover); font-size: 0.74rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px; }
+    h1 { font-size: 1.65rem; color: var(--brand-green); margin-bottom: 4px; }
+    .page-intro p { color: var(--muted); font-size: 0.94rem; }
+
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .stat-card .label { font-size: 0.76rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .stat-card .num { font-size: 1.7rem; font-weight: 800; color: var(--brand-green); line-height: 1.1; }
+    .stat-card .sub { font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
+    .stat-card.highlight { background: var(--brand-green); color: #fff; border-color: var(--brand-green); }
+    .stat-card.highlight .label, .stat-card.highlight .sub { color: #CBE0D7; }
+    .stat-card.highlight .num { color: #fff; }
+
+    .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
+    .tab { padding: 10px 16px; font-weight: 600; font-size: 0.9rem; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+    .tab.active { color: var(--brand-green); border-bottom-color: var(--brand-green); }
+
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 4px 16px rgba(19,34,28,0.04); margin-bottom: 18px; }
+    .card h2 { font-size: 1.05rem; color: var(--brand-green); margin-bottom: 16px; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--brand-green); margin-bottom: 5px; }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%; padding: 11px 13px; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--bg);
+      font-family: inherit; font-size: 0.92rem; color: var(--text); outline: none;
+    }
+    .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+      border-color: var(--brand-green); background: #fff;
+    }
+
+    .photo-upload-row { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; padding: 14px; background: var(--bg); border-radius: 12px; border: 1px solid var(--border); }
+    .avatar-preview { width: 68px; height: 68px; border-radius: 50%; object-fit: cover; border: 2px solid var(--brand-green); background: #fff; }
+    .work-photos-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 10px; }
+    .work-thumb { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
+
+    .order-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--border); font-size: 0.9rem; flex-wrap: wrap; }
+    .order-row:first-child { border-top: none; padding-top: 0; }
+    .order-row:last-child { padding-bottom: 0; }
+    .order-title { font-weight: 700; color: var(--brand-green); }
+    .order-meta { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .badge { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; text-transform: capitalize; }
+    .badge.pending { background: var(--accent-soft); color: #9A6206; }
+    .badge.accepted { background: var(--mint-soft); color: var(--mint); }
+    .badge.completed { background: #E6EEFF; color: #2952CC; }
+    .badge.verified { background: var(--mint-soft); color: var(--mint); }
+    .badge.direct { background: #EEF2FF; color: #3730A3; }
+    .badge.declined { background: var(--danger-soft); color: var(--danger); }
+    .badge.busy { background: var(--danger-soft); color: var(--danger); }
+    .empty { color: var(--muted); font-size: 0.88rem; padding: 8px 0; }
+
+    .notice {
+      background: var(--accent-soft); border: 1px solid #F3D19E; color: #7A4E05;
+      padding: 12px 16px; border-radius: 12px; font-size: 0.88rem; margin-bottom: 18px;
+    }
+    .status-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px 18px; margin-bottom: 18px; flex-wrap: wrap; gap: 12px;
+    }
+
+    .dir-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .dir-card {
+      border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+      background: var(--card); box-shadow: 0 4px 14px rgba(19,34,28,0.04);
+      cursor: pointer; transition: 0.15s;
+    }
+    .dir-card:hover { border-color: var(--brand-green); transform: translateY(-2px); }
+    .dir-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .dir-avatar {
+      width: 54px; height: 54px; border-radius: 50%; object-fit: cover;
+      border: 2px solid var(--brand-green); background: var(--bg-soft);
+      display: grid; place-items: center; font-weight: 800; color: var(--brand-green); font-size: 1.2rem;
+    }
+    .dir-card strong { display: block; color: var(--brand-green); font-size: 1.02rem; }
+    .dir-card .meta { font-size: 0.82rem; color: var(--muted); margin: 2px 0 6px; }
+
+    .modal-overlay { position: fixed; inset: 0; background: rgba(10, 22, 18, 0.55); display: none; align-items: center; justify-content: center; z-index: 60; padding: 18px; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: #fff; border: 1px solid var(--border); border-radius: 18px; padding: 26px; width: 100%; max-width: 520px; box-shadow: var(--shadow); max-height: 90vh; overflow-y: auto; }
+    .modal-close { float: right; background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--muted); }
+    .public-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+    .public-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
+
+    .action-group { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    footer { border-top: 1px solid var(--border); padding: 24px 0; margin-top: 20px; color: var(--muted); font-size: 0.82rem; }
+
+    @media (max-width: 820px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .form-grid, .dir-grid { grid-template-columns: 1fr; }
+      .work-photos-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="container header-inner">
+      <div class="brand">
+        <svg width="30" height="30" viewBox="0 0 100 100" fill="none">
+          <rect x="26" y="8" width="14" height="14" fill="#1F4A38"/>
+          <rect x="52" y="8" width="14" height="42" fill="#1F4A38"/>
+          <rect x="10" y="28" width="42" height="14" fill="#1F4A38"/>
+          <rect x="72" y="32" width="14" height="14" fill="#E69512"/>
+          <rect x="10" y="48" width="14" height="14" fill="#E69512"/>
+          <rect x="28" y="46" width="14" height="42" fill="#1F4A38"/>
+          <rect x="48" y="54" width="42" height="14" fill="#1F4A38"/>
+          <rect x="48" y="76" width="14" height="14" fill="#1F4A38"/>
+        </svg>
+        <div>Chitloom<small>Zambia</small></div>
+      </div>
+      <div class="user-box">
+        <span id="user-role" class="role-tag">User</span>
+        <strong id="user-name">...</strong>
+        <button class="btn btn-ghost btn-sm" onclick="logout()">Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-intro">
+      <div class="kicker" id="dash-kicker">Workspace</div>
+      <h1 id="dash-greeting">Loading...</h1>
+      <p id="dash-desc"></p>
+    </div>
+
+    <!-- PROVIDER DASHBOARD -->
+    <div id="provider-area" class="hidden">
+      <div id="prov-pending-notice" class="notice hidden">
+        ⏳ Your profile is <strong>pending admin verification</strong>. Clients cannot see you or book jobs until the admin approves your account.
+      </div>
+
+      <div class="status-bar">
+        <div>
+          <strong style="color:var(--brand-green);">Availability status:</strong>
+          <span id="prov-availability-label">Available</span>
+        </div>
+        <div class="action-group">
+          <button id="btn-set-available" class="btn btn-sm btn-primary" onclick="setBusyStatus(false)">✅ Available</button>
+          <button id="btn-set-busy" class="btn btn-sm btn-busy" onclick="setBusyStatus(true)">⏸ Busy</button>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat-card highlight"><div class="label">Total Earnings</div><div class="num" id="prov-earnings">ZMW 0</div><div class="sub">From completed jobs</div></div>
+        <div class="stat-card"><div class="label">Active Jobs</div><div class="num" id="prov-active">0</div><div class="sub">Accepted, in progress</div></div>
+        <div class="stat-card"><div class="label">Completed</div><div class="num" id="prov-completed">0</div><div class="sub">Jobs finished</div></div>
+        <div class="stat-card"><div class="label">Profile Status</div><div class="num" id="prov-status" style="font-size:1.1rem;">—</div><div class="sub" id="prov-category-sub">—</div></div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab active" id="tab-jobs" onclick="switchProvTab('jobs')">📋 My Jobs & Orders</div>
+        <div class="tab" id="tab-profile" onclick="switchProvTab('profile')">👤 Edit My Profile & Photos</div>
+      </div>
+
+      <div id="prov-jobs-view">
+        <div class="card">
+          <h2>Incoming Job Requests</h2>
+          <div id="provider-requests"></div>
+        </div>
+        <div class="card">
+          <h2>My Accepted & Completed Jobs</h2>
+          <div id="provider-my-jobs"></div>
+        </div>
+      </div>
+
+      <div id="prov-profile-view" class="hidden">
+        <div class="card">
+          <h2>My Provider Profile</h2>
+          <form id="provider-form">
+            <div class="photo-upload-row">
+              <img id="prov-avatar-preview" class="avatar-preview" src="" alt="Profile picture" style="display:none;" />
+              <div style="width:68px; height:68px; border-radius:50%; background:var(--bg-soft); display:grid; place-items:center; font-weight:800; color:var(--brand-green);" id="prov-avatar-placeholder">👤</div>
+              <div style="flex:1;">
+                <label style="display:block; font-size:0.84rem; font-weight:700; color:var(--brand-green); margin-bottom:4px;">Profile Picture</label>
+                <input type="file" id="prov-profile-file" accept="image/*" />
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Service Category</label>
+                <select id="prov-category" required>
+                  <option value="">Choose category</option>
+                  <option value="Plumbers">Plumbers</option>
+                  <option value="Electricians">Electricians</option>
+                  <option value="Hairdressers">Hairdressers</option>
+                  <option value="Carpenters">Carpenters</option>
+                </select>
+              </div>
+              <div class="form-group"><label>Your Service Area</label><input id="prov-area" placeholder="e.g. Chilenje, Kabulonga" required /></div>
+              <div class="form-group"><label>Starting Price (ZMW)</label><input id="prov-price" type="number" placeholder="e.g. 150" required /></div>
+              <div class="form-group"><label>Phone Number (private — only admin sees this)</label><input id="prov-phone" placeholder="e.g. 0977 123 456" required /></div>
+            </div>
+
+            <div class="form-group"><label>Short Bio</label><textarea id="prov-bio" rows="3" placeholder="Tell customers what you do best..."></textarea></div>
+
+            <div class="form-group">
+              <label>Photos of Your Work (up to 5 photos)</label>
+              <input type="file" id="prov-work-files" accept="image/*" multiple />
+              <div class="work-photos-grid" id="prov-work-preview"></div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Save Profile</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- CUSTOMER DASHBOARD -->
+    <div id="customer-area" class="hidden">
+      <div class="stats">
+        <div class="stat-card"><div class="label">Total Requests</div><div class="num" id="cust-total">0</div><div class="sub">All time</div></div>
+        <div class="stat-card"><div class="label">Pending</div><div class="num" id="cust-pending">0</div><div class="sub">Waiting for a pro</div></div>
+        <div class="stat-card"><div class="label">Accepted</div><div class="num" id="cust-accepted">0</div><div class="sub">In progress</div></div>
+        <div class="stat-card highlight"><div class="label">Completed</div><div class="num" id="cust-completed">0</div><div class="sub">Done & dusted</div></div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab active" id="tab-cust-req" onclick="switchCustTab('req')">📋 My Requests</div>
+        <div class="tab" id="tab-cust-new" onclick="switchCustTab('new')">➕ Open Service Request</div>
+        <div class="tab" id="tab-cust-dir" onclick="switchCustTab('dir')">🔍 Browse Providers</div>
+      </div>
+
+      <div id="cust-req-view">
+        <div class="card"><h2>My Service Requests</h2><div id="customer-requests"></div></div>
+      </div>
+
+      <div id="cust-new-view" class="hidden">
+        <div class="card">
+          <h2>Open Service Request (any verified provider can accept)</h2>
+          <form id="request-form">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Service Category</label>
+                <select id="req-category" required>
+                  <option value="">Choose category</option>
+                  <option value="Plumbers">Plumbers</option>
+                  <option value="Electricians">Electricians</option>
+                  <option value="Hairdressers">Hairdressers</option>
+                  <option value="Carpenters">Carpenters</option>
+                </select>
+              </div>
+              <div class="form-group"><label>Your Area in Lusaka</label><input id="req-area" placeholder="e.g. Kabulonga" required /></div>
+              <div class="form-group"><label>Describe the Job</label><input id="req-description" placeholder="e.g. Fix kitchen tap leak" required /></div>
+              <div class="form-group"><label>Preferred Date & Time</label><input id="req-date" type="datetime-local" required /></div>
+              <div class="form-group"><label>Budget in ZMW (optional)</label><input id="req-budget" type="number" placeholder="e.g. 200" /></div>
+            </div>
+            <button type="submit" class="btn btn-primary">Submit Open Request</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="cust-dir-view" class="hidden">
+        <div class="card">
+          <h2>Verified Providers (click a card to view profile or book directly)</h2>
+          <div class="dir-grid" id="provider-directory"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="admin-area" class="hidden">
+      <div class="card">
+        <h2>Admin Account</h2>
+        <p style="color:var(--muted); margin-bottom: 14px;">Open the admin control panel to verify providers and monitor requests.</p>
+        <a href="/admin" class="btn btn-primary">Open Admin Panel</a>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+      <div>© 2026 Chitloom Zambia</div>
+      <div style="display:flex; gap:16px;">
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="modal-overlay" id="provider-modal">
+    <div class="modal" id="provider-modal-body"></div>
+  </div>
+
+  <script>
+    const TOKEN_KEY = 'chitloom_services_token';
+    let currentProviderProfile = null;
+    let uploadedProfilePic = '';
+    let uploadedWorkPhotos = [];
+    let activeModalProvider = null;
+
+    function formatDateTime(iso) {
+      if (!iso) return 'Not specified';
+      const d = new Date(iso);
+      if (isNaN(d)) return iso;
+      return d.toLocaleString('en-GB', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', hour12:false });
+    }
+
+    async function logout() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (token) await fetch('/api/logout', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem('chitloom_services_user');
+      window.location.href = '/';
+    }
+
+    function switchProvTab(tab) {
+      document.getElementById('tab-jobs').classList.toggle('active', tab === 'jobs');
+      document.getElementById('tab-profile').classList.toggle('active', tab === 'profile');
+      document.getElementById('prov-jobs-view').classList.toggle('hidden', tab !== 'jobs');
+      document.getElementById('prov-profile-view').classList.toggle('hidden', tab !== 'profile');
+    }
+
+    function switchCustTab(tab) {
+      document.getElementById('tab-cust-req').classList.toggle('active', tab === 'req');
+      document.getElementById('tab-cust-new').classList.toggle('active', tab === 'new');
+      document.getElementById('tab-cust-dir').classList.toggle('active', tab === 'dir');
+      document.getElementById('cust-req-view').classList.toggle('hidden', tab !== 'req');
+      document.getElementById('cust-new-view').classList.toggle('hidden', tab !== 'new');
+      document.getElementById('cust-dir-view').classList.toggle('hidden', tab !== 'dir');
+    }
+
+    function compressImage(file, maxSize = 480, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            let w = img.width, h = img.height;
+            if (w > h && w > maxSize) { h = Math.round((h * maxSize) / w); w = maxSize; }
+            else if (h > maxSize) { w = Math.round((w * maxSize) / h); h = maxSize; }
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function initDashboard() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      const user = JSON.parse(localStorage.getItem('chitloom_services_user') || 'null');
+      if (!token || !user) { window.location.href = '/'; return; }
+
+      const meRes = await fetch('/api/me', { headers: { 'Authorization': `Bearer ${token}` } });
+      if (!meRes.ok) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem('chitloom_services_user');
+        window.location.href = '/';
+        return;
+      }
+
+      document.getElementById('user-name').textContent = user.name;
+      document.getElementById('user-role').textContent = user.role;
+
+      document.getElementById('provider-area').classList.add('hidden');
+      document.getElementById('customer-area').classList.add('hidden');
+      document.getElementById('admin-area').classList.add('hidden');
+
+      if (user.role === 'provider') {
+        document.getElementById('dash-kicker').textContent = 'Provider Dashboard';
+        document.getElementById('dash-greeting').textContent = `Welcome, ${user.name}`;
+        document.getElementById('dash-desc').textContent = 'Accept or decline jobs, toggle Busy status, and track your earnings.';
+        document.getElementById('provider-area').classList.remove('hidden');
+        await loadMyProviderProfile();
+        await loadProviderData();
+      } else if (user.role === 'customer') {
+        document.getElementById('dash-kicker').textContent = 'Customer Dashboard';
+        document.getElementById('dash-greeting').textContent = `Welcome, ${user.name}`;
+        document.getElementById('dash-desc').textContent = 'Request a service openly, or book a verified provider directly.';
+        document.getElementById('customer-area').classList.remove('hidden');
+        await loadProviders();
+        await loadCustomerRequests();
+      } else {
+        document.getElementById('dash-kicker').textContent = 'Admin';
+        document.getElementById('dash-greeting').textContent = 'Chitloom Admin';
+        document.getElementById('dash-desc').textContent = 'Platform management.';
+        document.getElementById('admin-area').classList.remove('hidden');
+      }
+    }
+
+    // PROVIDER
+    async function loadMyProviderProfile() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      const res = await fetch('/api/providers/me', { headers: { 'Authorization': `Bearer ${token}` } });
+      const p = await res.json();
+      currentProviderProfile = p;
+      const pendingNotice = document.getElementById('prov-pending-notice');
+
+      if (p) {
+        document.getElementById('prov-category').value = p.category;
+        document.getElementById('prov-area').value = p.area;
+        document.getElementById('prov-price').value = p.startingPrice;
+        document.getElementById('prov-phone').value = p.phone;
+        document.getElementById('prov-bio').value = p.bio || '';
+        document.getElementById('prov-status').textContent = p.verified ? '✓ Verified' : 'Pending';
+        document.getElementById('prov-category-sub').textContent = `${p.category} · ${p.area}`;
+        uploadedProfilePic = p.profilePic || '';
+        uploadedWorkPhotos = p.workPhotos || [];
+        renderProviderPhotoPreviews();
+        pendingNotice.classList.toggle('hidden', !!p.verified);
+        updateAvailabilityUI(!!p.busy);
+      } else {
+        document.getElementById('prov-status').textContent = 'No profile yet';
+        document.getElementById('prov-category-sub').textContent = 'Save your profile to submit for verification';
+        pendingNotice.classList.add('hidden');
+        switchProvTab('profile');
+      }
+    }
+
+    function updateAvailabilityUI(busy) {
+      document.getElementById('prov-availability-label').textContent = busy ? '⏸ Busy (clients see you as busy)' : '✅ Available';
+      document.getElementById('btn-set-available').classList.toggle('btn-primary', !busy);
+      document.getElementById('btn-set-available').classList.toggle('btn-ghost', busy);
+      document.getElementById('btn-set-busy').classList.toggle('btn-busy', !busy);
+      document.getElementById('btn-set-busy').classList.toggle('btn-ghost', busy);
+    }
+
+    async function setBusyStatus(busy) {
+      const token = localStorage.getItem(TOKEN_KEY);
+      const res = await fetch('/api/providers/status', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ busy })
+      });
+      if (res.ok) { updateAvailabilityUI(busy); if (currentProviderProfile) currentProviderProfile.busy = busy; }
+      else alert('Could not update availability');
+    }
+
+    function renderProviderPhotoPreviews() {
+      const avatar = document.getElementById('prov-avatar-preview');
+      const placeholder = document.getElementById('prov-avatar-placeholder');
+      if (uploadedProfilePic) { avatar.src = uploadedProfilePic; avatar.style.display = 'block'; placeholder.style.display = 'none'; }
+      else { avatar.style.display = 'none'; placeholder.style.display = 'grid'; }
+      const grid = document.getElementById('prov-work-preview');
+      grid.innerHTML = '';
+      uploadedWorkPhotos.forEach(src => {
+        const img = document.createElement('img'); img.src = src; img.className = 'work-thumb'; grid.appendChild(img);
+      });
+    }
+
+    document.getElementById('prov-profile-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      uploadedProfilePic = await compressImage(file, 300, 0.72);
+      renderProviderPhotoPreviews();
+    });
+
+    document.getElementById('prov-work-files').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const file of files) {
+        if (uploadedWorkPhotos.length >= 5) break;
+        uploadedWorkPhotos.push(await compressImage(file, 520, 0.72));
+      }
+      e.target.value = ''; renderProviderPhotoPreviews();
+    });
+
+    async function loadProviderData() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      const user = JSON.parse(localStorage.getItem('chitloom_services_user') || 'null');
+      const res = await fetch('/api/requests', { headers: { 'Authorization': `Bearer ${token}` } });
+      const reqs = await res.json();
+
+      const available = reqs.filter(r => r.status === 'pending');
+      const myJobs = reqs.filter(r => r.acceptedBy === user.id);
+
+      document.getElementById('prov-active').textContent = myJobs.filter(r => r.status === 'accepted').length;
+      const completed = myJobs.filter(r => r.status === 'completed');
+      document.getElementById('prov-completed').textContent = completed.length;
+      document.getElementById('prov-earnings').textContent = `ZMW ${completed.reduce((s, r) => s + (Number(r.budget) || 0), 0).toLocaleString()}`;
+
+      const availBox = document.getElementById('provider-requests');
+      availBox.innerHTML = available.length ? '' : '<div class="empty">No pending jobs right now.</div>';
+      available.forEach(r => {
+        const isDirect = r.directProviderId && currentProviderProfile && r.directProviderId === currentProviderProfile.id;
+        const row = document.createElement('div');
+        row.className = 'order-row';
+        row.innerHTML = `
+          <div>
+            <div class="order-title">
+              ${r.category} — ${r.area}
+              ${isDirect ? `<span class="badge direct">Direct booking for you</span>` : `<span class="badge pending">Open request</span>`}
+            </div>
+            <div class="order-meta">${r.description}${r.budget ? ' · Budget ZMW ' + r.budget : ''} · by ${r.customerName}</div>
+            <div class="order-meta">📅 <strong>Preferred service time:</strong> ${formatDateTime(r.preferredDate)} · Booked on: ${formatDateTime(r.createdAt)}</div>
+            <div class="order-meta">☎ ${r.customerPhone || 'Hidden until you accept'}</div>
+          </div>
+          <div class="action-group">
+            <button class="btn btn-primary btn-sm" onclick="acceptRequest(${r.id})">✅ Accept</button>
+            <button class="btn btn-danger btn-sm" onclick="rejectRequest(${r.id})">🚫 Reject</button>
+          </div>
+        `;
+        availBox.appendChild(row);
+      });
+
+      const myBox = document.getElementById('provider-my-jobs');
+      myBox.innerHTML = myJobs.length ? '' : '<div class="empty">You haven\'t accepted any jobs yet.</div>';
+      myJobs.forEach(r => {
+        const row = document.createElement('div');
+        row.className = 'order-row';
+        row.innerHTML = `
+          <div>
+            <div class="order-title">${r.category} — ${r.area}</div>
+            <div class="order-meta">${r.description} · Customer: ${r.customerName}${r.budget ? ' · ZMW ' + r.budget : ''}</div>
+            <div class="order-meta">📅 <strong>Service time:</strong> ${formatDateTime(r.preferredDate)} · Booked on: ${formatDateTime(r.createdAt)}</div>
+            <div class="order-meta">${r.customerPhone && r.customerPhone !== 'Hidden until you accept' ? `☎ <strong>${r.customerPhone}</strong>` : ''}</div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span class="badge ${r.status}">${r.status}</span>
+            ${r.status === 'accepted' ? `<button class="btn btn-accent btn-sm" onclick="completeJob(${r.id})">Mark completed</button>` : ''}
+          </div>
+        `;
+        myBox.appendChild(row);
+      });
+    }
+
+    document.getElementById('provider-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = localStorage.getItem(TOKEN_KEY);
+      const payload = {
+        category: document.getElementById('prov-category').value,
+        area: document.getElementById('prov-area').value.trim(),
+        startingPrice: Number(document.getElementById('prov-price').value),
+        phone: document.getElementById('prov-phone').value.trim(),
+        bio: document.getElementById('prov-bio').value.trim(),
+        profilePic: uploadedProfilePic,
+        workPhotos: uploadedWorkPhotos,
+        busy: currentProviderProfile ? !!currentProviderProfile.busy : false
+      };
+      const res = await fetch('/api/providers', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) { await loadMyProviderProfile(); await loadProviderData(); switchProvTab('jobs'); }
+      else { const err = await res.json(); alert(err.error || 'Could not save profile'); }
+    });
+
+    async function acceptRequest(id) {
+      const token = localStorage.getItem(TOKEN_KEY);
+      const res = await fetch(`/api/requests/${id}/accept`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      if (!res.ok) { const err = await res.json(); alert(err.error || 'Could not accept request'); }
+      await loadProviderData();
+    }
+
+    async function rejectRequest(id) {
+      if (!confirm('Decline this job request?')) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      const res = await fetch(`/api/requests/${id}/reject`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      if (!res.ok) { const err = await res.json(); alert(err.error || 'Could not reject request'); }
+      await loadProviderData();
+    }
+
+    async function completeJob(id) {
+      const token = localStorage.getItem(TOKEN_KEY);
+      await fetch(`/api/requests/${id}/complete`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      await loadProviderData();
+    }
+
+    // CUSTOMER
+    async function loadProviders() {
+      const res = await fetch('/api/providers');
+      const providers = await res.json();
+      const dir = document.getElementById('provider-directory');
+      dir.innerHTML = '';
+      if (!providers.length) { dir.innerHTML = '<div class="empty">No verified providers yet. Check back soon!</div>'; return; }
+      providers.forEach(p => {
+        const card = document.createElement('div');
+        card.className = 'dir-card';
+        card.onclick = () => openProviderModal(p.id);
+        const avatarHtml = p.profilePic
+          ? `<img src="${p.profilePic}" class="dir-avatar" alt="${p.name}" />`
+          : `<div class="dir-avatar">${(p.name || '?')[0].toUpperCase()}</div>`;
+        card.innerHTML = `
+          <div class="dir-head">
+            ${avatarHtml}
+            <div>
+              <strong>${p.name}</strong>
+              <div class="meta">${p.category} · ${p.area}</div>
+              <span class="badge verified">✓ Verified</span>
+              ${p.busy ? `<span class="badge busy">⏸ Busy</span>` : ''}
+            </div>
+          </div>
+          ${p.bio ? `<div class="meta">${p.bio}</div>` : ''}
+          <div class="meta" style="margin-top:6px;">From ZMW ${p.startingPrice} · Click to view or book</div>
+        `;
+        dir.appendChild(card);
+      });
+    }
+
+    async function openProviderModal(id) {
+      const res = await fetch(`/api/providers/${id}`);
+      if (!res.ok) { alert('Provider profile not available'); return; }
+      const p = await res.json();
+      activeModalProvider = p;
+
+      const avatarHtml = p.profilePic
+        ? `<img src="${p.profilePic}" class="dir-avatar" style="width:72px;height:72px;" alt="${p.name}" />`
+        : `<div class="dir-avatar" style="width:72px;height:72px;font-size:1.5rem;">${(p.name || '?')[0].toUpperCase()}</div>`;
+
+      const photosHtml = (p.workPhotos && p.workPhotos.length)
+        ? `<div class="kicker" style="margin-top:18px;">Photos of work</div><div class="public-photos">${p.workPhotos.map(src => `<img src="${src}" alt="Work photo" />`).join('')}</div>`
+        : '';
+
+      document.getElementById('provider-modal-body').innerHTML = `
+        <button class="modal-close" onclick="closeProviderModal()">✕</button>
+        <div class="dir-head" style="margin-bottom:14px;">
+          ${avatarHtml}
+          <div>
+            <h2 style="margin-bottom:2px;">${p.name}</h2>
+            <div class="meta">${p.category} · ${p.area}</div>
+            <span class="badge verified">✓ Verified</span>
+            ${p.busy ? `<span class="badge busy">⏸ Currently Busy</span>` : ''}
+          </div>
+        </div>
+        <div style="font-size:0.92rem; color:var(--muted); margin-bottom:12px;">
+          ${p.bio ? `<p style="margin-bottom:10px;">${p.bio}</p>` : ''}
+          <p><strong style="color:var(--brand-green);">Starting price:</strong> ZMW ${p.startingPrice}</p>
+          <p style="font-size:0.82rem;">For your safety and to keep bookings tracked, the provider's phone number is hidden. Book through Chitloom below and they will contact you.</p>
+          ${p.busy ? `<p style="font-size:0.82rem; color:var(--danger); margin-top:6px;"><strong>Note:</strong> This provider is currently marked as Busy, so they may take longer to respond.</p>` : ''}
+        </div>
+        ${photosHtml}
+
+        <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border);">
+          <h3 style="font-size:1rem; color:var(--brand-green); margin-bottom:10px;">Book ${p.name} directly</h3>
+          <div class="form-group"><label>Your Area in Lusaka</label><input id="direct-area" placeholder="e.g. Kabulonga" /></div>
+          <div class="form-group"><label>Describe the Job</label><input id="direct-desc" placeholder="e.g. Fix kitchen tap leak" /></div>
+          <div class="form-group"><label>Preferred Date & Time</label><input id="direct-date" type="datetime-local" /></div>
+          <div class="form-group"><label>Budget in ZMW (optional)</label><input id="direct-budget" type="number" placeholder="e.g. 200" /></div>
+          <button class="btn btn-primary" onclick="submitDirectBooking()">Send Direct Booking</button>
+        </div>
+      `;
+      document.getElementById('provider-modal').classList.add('open');
+    }
+
+    function closeProviderModal() { document.getElementById('provider-modal').classList.remove('open'); }
+
+    async function submitDirectBooking() {
+      if (!activeModalProvider) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      const area = document.getElementById('direct-area').value.trim();
+      const description = document.getElementById('direct-desc').value.trim();
+      const preferredDate = document.getElementById('direct-date').value;
+      const budget = document.getElementById('direct-budget').value;
+
+      if (!area || !description || !preferredDate) { alert('Please enter your area, job description, and preferred date & time.'); return; }
+
+      const payload = {
+        category: activeModalProvider.category,
+        area, description, budget, preferredDate,
+        directProviderId: activeModalProvider.id,
+        directProviderName: activeModalProvider.name
+      };
+
+      const res = await fetch('/api/requests', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        closeProviderModal();
+        await loadCustomerRequests();
+        switchCustTab('req');
+        alert(`Direct booking sent to ${activeModalProvider.name}!`);
+      } else { const err = await res.json(); alert(err.error || 'Could not send direct booking'); }
+    }
+
+    document.getElementById('request-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = localStorage.getItem(TOKEN_KEY);
+      const payload = {
+        category: document.getElementById('req-category').value,
+        area: document.getElementById('req-area').value.trim(),
+        description: document.getElementById('req-description').value.trim(),
+        preferredDate: document.getElementById('req-date').value,
+        budget: document.getElementById('req-budget').value
+      };
+      const res = await fetch('/api/requests', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) { document.getElementById('request-form').reset(); await loadCustomerRequests(); switchCustTab('req'); }
+      else { const err = await res.json(); alert(err.error || 'Could not submit request'); }
+    });
+
+    async function loadCustomerRequests() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      const res = await fetch('/api/requests', { headers: { 'Authorization': `Bearer ${token}` } });
+      const reqs = await res.json();
+      document.getElementById('cust-total').textContent = reqs.length;
+      document.getElementById('cust-pending').textContent = reqs.filter(r => r.status === 'pending').length;
+      document.getElementById('cust-accepted').textContent = reqs.filter(r => r.status === 'accepted').length;
+      document.getElementById('cust-completed').textContent = reqs.filter(r => r.status === 'completed').length;
+
+      const box = document.getElementById('customer-requests');
+      box.innerHTML = reqs.length ? '' : '<div class="empty">No requests yet. Request openly or book a provider directly.</div>';
+      reqs.forEach(r => {
+        const row = document.createElement('div');
+        row.className = 'order-row';
+        row.innerHTML = `
+          <div>
+            <div class="order-title">
+              ${r.category} — ${r.area}
+              ${r.directProviderName ? `<span class="badge direct">Direct: ${r.directProviderName}</span>` : `<span class="badge pending">Open</span>`}
+            </div>
+            <div class="order-meta">${r.description}</div>
+            <div class="order-meta">📅 <strong>Preferred service time:</strong> ${formatDateTime(r.preferredDate)} · Booked on: ${formatDateTime(r.createdAt)}</div>
+            ${r.status === 'declined' ? `<div class="order-meta" style="color:var(--danger); font-weight:600;">Declined by ${r.declinedBy || r.directProviderName}</div>` : ''}
+            ${r.acceptedProviderName ? `<div class="order-meta" style="color:var(--mint); font-weight:600;">Accepted by ${r.acceptedProviderName} — they will contact you on your phone number</div>` : ''}
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span class="badge ${r.status === 'declined' ? 'declined' : r.status}">${r.status}</span>
+            ${r.status !== 'completed' && r.status !== 'declined' ? `<button class="btn btn-ghost btn-sm" onclick="completeRequest(${r.id})">Complete</button>` : ''}
+          </div>
+        `;
+        box.appendChild(row);
+      });
+    }
+
+    async function completeRequest(id) {
+      const token = localStorage.getItem(TOKEN_KEY);
+      await fetch(`/api/requests/${id}/complete`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      await loadCustomerRequests();
+    }
+
+    initDashboard();
+  </script>
+</body>
+</html>

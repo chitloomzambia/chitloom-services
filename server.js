@@ -1,0 +1,617 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = process.env.PORT || 3000;
+const DB_FILE = path.join(__dirname, 'db.json');
+
+function hashPassword(pw) { return crypto.createHash('sha256').update(pw).digest('hex'); }
+function genToken() { return crypto.randomBytes(32).toString('hex'); }
+
+function readDb() {
+  if (!fs.existsSync(DB_FILE)) {
+    const db = {
+      users: [{
+        id: 1, name: 'Chitloom Admin', email: 'admin@chitloom.zm',
+        passwordHash: hashPassword('admin123'), role: 'admin',
+        phone: '', location: '', blocked: false,
+        createdAt: new Date().toISOString()
+      }],
+      providers: [], requests: [], sessions: {}
+    };
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+    return db;
+  }
+  const db = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));
+  if (!db.users) db.users = [];
+  if (!db.providers) db.providers = [];
+  if (!db.requests) db.requests = [];
+  if (!db.sessions) db.sessions = {};
+  db.users.forEach(u => { if (u.blocked === undefined) u.blocked = false; });
+  db.providers.forEach(p => {
+    if (p.blocked === undefined) p.blocked = false;
+    if (p.busy === undefined) p.busy = false;
+    if (!p.rejectedRequestIds) p.rejectedRequestIds = [];
+  });
+  db.requests.forEach(r => {
+    if (!r.rejectedBy) r.rejectedBy = [];
+    if (!r.preferredDate) r.preferredDate = '';
+  });
+  return db;
+}
+function writeDb(db) { fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2)); }
+function getSessionUser(req, db) {
+  const token = (req.headers['authorization'] || '').replace('Bearer ', '').trim();
+  if (!token || !db.sessions[token]) return null;
+  const u = db.users.find(x => x.id === db.sessions[token]);
+  if (!u || u.blocked) return null;
+  return u;
+}
+function sendJson(res, status, data) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(data));
+}
+
+function publicProvider(p) {
+  return {
+    id: p.id, name: p.name, category: p.category, area: p.area,
+    startingPrice: p.startingPrice, bio: p.bio,
+    profilePic: p.profilePic || '',
+    workPhotos: Array.isArray(p.workPhotos) ? p.workPhotos : [],
+    verified: !!p.verified, busy: !!p.busy, rating: p.rating || 5.0
+  };
+}
+
+function scrubRequestForProvider(r, userId) {
+  const isMine = r.acceptedBy === userId && r.status !== 'pending';
+  return {
+    ...r,
+    customerPhone: isMine ? r.customerPhone : 'Hidden until you accept'
+  };
+}
+
+const MIME_TYPES = {
+  '.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript',
+  '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon'
+};
+
+const server = http.createServer((req, res) => {
+  const urlPath = req.url.split('?')[0];
+
+  // ================= AUTH =================
+  if (urlPath === '/api/signup' && req.method === 'POST') {
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      try {
+        const { name, email, password, role, phone, location } = JSON.parse(body);
+        if (!name || !email || !password) return sendJson(res, 400, { error: 'Name, email and password are required' });
+        const finalRole = role === 'provider' ? 'provider' : 'customer';
+        if (finalRole === 'customer' && (!phone || !location)) {
+          return sendJson(res, 400, { error: 'Phone number and physical location are required for clients' });
+        }
+        const db = readDb();
+        if (db.users.find(u => u.email.toLowerCase() === email.toLowerCase())) {
+          return sendJson(res, 400, { error: 'Email already registered' });
+        }
+        const user = {
+          id: Date.now(), name: name.trim(), email: email.trim().toLowerCase(),
+          phone: (phone || '').trim(), location: (location || '').trim(),
+          passwordHash: hashPassword(password), role: finalRole, blocked: false,
+          createdAt: new Date().toISOString()
+        };
+        db.users.push(user);
+        const token = genToken();
+        db.sessions[token] = user.id;
+        writeDb(db);
+        sendJson(res, 201, {
+          token,
+          user: { id: user.id, name: user.name, email: user.email, phone: user.phone, location: user.location, role: user.role }
+        });
+      } catch { sendJson(res, 400, { error: 'Invalid request' }); }
+    });
+    return;
+  }
+
+  if (urlPath === '/api/login' && req.method === 'POST') {
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      try {
+        const { email, password } = JSON.parse(body);
+        const db = readDb();
+        const user = db.users.find(u => u.email.toLowerCase() === email.toLowerCase());
+        if (!user || user.passwordHash !== hashPassword(password)) {
+          return sendJson(res, 401, { error: 'Invalid email or password' });
+        }
+        if (user.blocked) {
+          return sendJson(res, 403, { error: 'Your account has been blocked by Chitloom admin. Contact support.' });
+        }
+        if (user.role === 'provider') {
+          const prof = db.providers.find(p => p.userId === user.id);
+          if (prof && prof.blocked) {
+            return sendJson(res, 403, { error: 'Your provider profile has been blocked by Chitloom admin.' });
+          }
+        }
+        const token = genToken();
+        db.sessions[token] = user.id;
+        writeDb(db);
+        sendJson(res, 200, {
+          token,
+          user: { id: user.id, name: user.name, email: user.email, phone: user.phone || '', location: user.location || '', role: user.role }
+        });
+      } catch { sendJson(res, 400, { error: 'Invalid request' }); }
+    });
+    return;
+  }
+
+  if (urlPath === '/api/logout' && req.method === 'POST') {
+    const token = (req.headers['authorization'] || '').replace('Bearer ', '').trim();
+    const db = readDb();
+    delete db.sessions[token];
+    writeDb(db);
+    sendJson(res, 200, { success: true });
+    return;
+  }
+
+  if (urlPath === '/api/me' && req.method === 'GET') {
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user) return sendJson(res, 401, { error: 'Not logged in or blocked' });
+    sendJson(res, 200, {
+      id: user.id, name: user.name, email: user.email,
+      phone: user.phone || '', location: user.location || '', role: user.role
+    });
+    return;
+  }
+
+  if (urlPath === '/api/me' && req.method === 'PUT') {
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user) return sendJson(res, 401, { error: 'Not logged in or blocked' });
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      try {
+        const { name, phone, location } = JSON.parse(body);
+        const dbNow = readDb();
+        const u = dbNow.users.find(x => x.id === user.id);
+        if (!u) return sendJson(res, 404, { error: 'User not found' });
+        if (name !== undefined && name.trim()) u.name = name.trim();
+        if (phone !== undefined) u.phone = phone.trim();
+        if (location !== undefined) u.location = location.trim();
+        writeDb(dbNow);
+        sendJson(res, 200, { id: u.id, name: u.name, email: u.email, phone: u.phone || '', location: u.location || '', role: u.role });
+      } catch { sendJson(res, 400, { error: 'Invalid data' }); }
+    });
+    return;
+  }
+
+  // ================= PROVIDERS =================
+  if (urlPath === '/api/providers' && req.method === 'GET') {
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    const isAdmin = user && user.role === 'admin';
+    const list = db.providers
+      .filter(p => !p.blocked && (p.verified || isAdmin))
+      .map(publicProvider);
+    sendJson(res, 200, list);
+    return;
+  }
+
+  if (urlPath.startsWith('/api/providers/') && req.method === 'GET' && !urlPath.endsWith('/me')) {
+    const id = Number(urlPath.split('/')[3]);
+    const db = readDb();
+    const p = db.providers.find(x => x.id === id);
+    if (!p || !p.verified || p.blocked) return sendJson(res, 404, { error: 'Provider not found or unavailable' });
+    sendJson(res, 200, publicProvider(p));
+    return;
+  }
+
+  if (urlPath === '/api/providers/me' && req.method === 'GET') {
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'provider') return sendJson(res, 403, { error: 'Provider account required' });
+    sendJson(res, 200, db.providers.find(p => p.userId === user.id) || null);
+    return;
+  }
+
+  if (urlPath === '/api/providers' && req.method === 'POST') {
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'provider') return sendJson(res, 403, { error: 'Provider account required' });
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      try {
+        const { category, area, startingPrice, phone, bio, profilePic, workPhotos, busy } = JSON.parse(body);
+        if (!category || !area) return sendJson(res, 400, { error: 'Category and area required' });
+        const dbNow = readDb();
+        let profile = dbNow.providers.find(p => p.userId === user.id);
+        const photos = Array.isArray(workPhotos) ? workPhotos.slice(0, 5) : [];
+        if (profile) {
+          if (profile.blocked) return sendJson(res, 403, { error: 'Profile is blocked' });
+          Object.assign(profile, {
+            category, area,
+            startingPrice: Number(startingPrice) || 0,
+            phone: phone || '', bio: bio || '',
+            profilePic: profilePic !== undefined ? profilePic : profile.profilePic,
+            workPhotos: workPhotos !== undefined ? photos : profile.workPhotos
+          });
+          if (busy !== undefined) profile.busy = !!busy;
+        } else {
+          profile = {
+            id: Date.now(), userId: user.id, name: user.name,
+            category, area, startingPrice: Number(startingPrice) || 0,
+            phone: phone || '', bio: bio || '',
+            profilePic: profilePic || '', workPhotos: photos,
+            nrcDoc: '', certDoc: '', verified: false, blocked: false,
+            busy: !!busy, rejectedRequestIds: [], rating: 5.0,
+            createdAt: new Date().toISOString()
+          };
+          dbNow.providers.push(profile);
+        }
+        writeDb(dbNow);
+        sendJson(res, 200, profile);
+      } catch { sendJson(res, 400, { error: 'Invalid data' }); }
+    });
+    return;
+  }
+
+  if (urlPath === '/api/providers/status' && req.method === 'POST') {
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'provider') return sendJson(res, 403, { error: 'Provider account required' });
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      try {
+        const { busy } = JSON.parse(body);
+        const dbNow = readDb();
+        const p = dbNow.providers.find(x => x.userId === user.id);
+        if (!p) return sendJson(res, 404, { error: 'Complete your profile first' });
+        p.busy = !!busy;
+        writeDb(dbNow);
+        sendJson(res, 200, { busy: p.busy });
+      } catch { sendJson(res, 400, { error: 'Invalid data' }); }
+    });
+    return;
+  }
+
+  // ================= REQUESTS =================
+  if (urlPath === '/api/requests' && req.method === 'GET') {
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user) return sendJson(res, 401, { error: 'Not logged in' });
+    if (user.role === 'admin') return sendJson(res, 200, db.requests);
+    if (user.role === 'customer') return sendJson(res, 200, db.requests.filter(r => r.customerId === user.id));
+    if (user.role === 'provider') {
+      const profile = db.providers.find(p => p.userId === user.id);
+      if (!profile || !profile.verified || profile.blocked) return sendJson(res, 200, []);
+      const visible = db.requests.filter(r => {
+        if (r.acceptedBy === user.id) return true;
+        if (r.status !== 'pending') return false;
+        if (r.directProviderId === profile.id) {
+          return !(r.rejectedBy && r.rejectedBy.includes(profile.id));
+        }
+        if (!r.directProviderId && r.category === profile.category) {
+          return !(r.rejectedBy && r.rejectedBy.includes(profile.id));
+        }
+        return false;
+      });
+      return sendJson(res, 200, visible.map(r => scrubRequestForProvider(r, user.id)));
+    }
+    sendJson(res, 200, []);
+    return;
+  }
+
+  if (urlPath === '/api/requests' && req.method === 'POST') {
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'customer') return sendJson(res, 403, { error: 'Customer account required' });
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      try {
+        const { category, area, description, budget, preferredDate, directProviderId, directProviderName } = JSON.parse(body);
+        if (!category || !area || !description) return sendJson(res, 400, { error: 'Category, area, and description required' });
+        if (!preferredDate) return sendJson(res, 400, { error: 'Please choose a preferred date and time for the service' });
+        const dbNow = readDb();
+        if (directProviderId) {
+          const p = dbNow.providers.find(x => x.id === Number(directProviderId));
+          if (!p || !p.verified || p.blocked) {
+            return sendJson(res, 400, { error: 'This provider is not available for direct booking' });
+          }
+        }
+        const request = {
+          id: Date.now(), customerId: user.id, customerName: user.name,
+          customerPhone: user.phone || '', customerLocation: user.location || '',
+          category, area, description, budget: Number(budget) || 0,
+          preferredDate,
+          directProviderId: directProviderId ? Number(directProviderId) : null,
+          directProviderName: directProviderId ? (directProviderName || '') : null,
+          status: 'pending', acceptedBy: null, acceptedProviderName: null,
+          rejectedBy: [], createdAt: new Date().toISOString()
+        };
+        dbNow.requests.unshift(request);
+        writeDb(dbNow);
+        sendJson(res, 201, request);
+      } catch { sendJson(res, 400, { error: 'Invalid data' }); }
+    });
+    return;
+  }
+
+  if (urlPath.startsWith('/api/requests/') && urlPath.endsWith('/reject') && req.method === 'POST') {
+    const id = Number(urlPath.split('/')[3]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'provider') return sendJson(res, 403, { error: 'Provider account required' });
+    const profile = db.providers.find(p => p.userId === user.id);
+    if (!profile) return sendJson(res, 400, { error: 'Complete your profile first' });
+    const reqObj = db.requests.find(r => r.id === id);
+    if (!reqObj) return sendJson(res, 404, { error: 'Request not found' });
+
+    if (!reqObj.rejectedBy) reqObj.rejectedBy = [];
+    if (!reqObj.rejectedBy.includes(profile.id)) reqObj.rejectedBy.push(profile.id);
+    if (reqObj.directProviderId === profile.id && reqObj.status === 'pending') {
+      reqObj.status = 'declined';
+      reqObj.declinedBy = profile.name;
+    }
+    writeDb(db);
+    sendJson(res, 200, { success: true });
+    return;
+  }
+
+  if (urlPath.startsWith('/api/requests/') && urlPath.endsWith('/accept') && req.method === 'POST') {
+    const id = Number(urlPath.split('/')[3]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'provider') return sendJson(res, 403, { error: 'Provider account required' });
+    const profile = db.providers.find(p => p.userId === user.id);
+    if (!profile) return sendJson(res, 400, { error: 'Complete your provider profile first' });
+    if (profile.blocked) return sendJson(res, 403, { error: 'Profile is blocked' });
+    if (!profile.verified) return sendJson(res, 403, { error: 'Your account must be verified by admin before you can accept jobs' });
+    const reqObj = db.requests.find(r => r.id === id);
+    if (!reqObj) return sendJson(res, 404, { error: 'Request not found' });
+    if (reqObj.status !== 'pending') return sendJson(res, 400, { error: 'Request already taken or declined' });
+    if (reqObj.directProviderId && reqObj.directProviderId !== profile.id) {
+      return sendJson(res, 403, { error: 'This job was booked directly for another provider' });
+    }
+    reqObj.status = 'accepted'; reqObj.acceptedBy = user.id; reqObj.acceptedProviderName = profile.name;
+    writeDb(db);
+    sendJson(res, 200, reqObj);
+    return;
+  }
+
+  if (urlPath.startsWith('/api/requests/') && urlPath.endsWith('/complete') && req.method === 'POST') {
+    const id = Number(urlPath.split('/')[3]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user) return sendJson(res, 401, { error: 'Not logged in' });
+    const reqObj = db.requests.find(r => r.id === id);
+    if (!reqObj) return sendJson(res, 404, { error: 'Request not found' });
+    if (user.role !== 'admin' && reqObj.customerId !== user.id && reqObj.acceptedBy !== user.id) {
+      return sendJson(res, 403, { error: 'Not allowed' });
+    }
+    reqObj.status = 'completed';
+    writeDb(db);
+    sendJson(res, 200, reqObj);
+    return;
+  }
+
+  // ================= ADMIN =================
+  if (urlPath === '/api/admin/overview' && req.method === 'GET') {
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
+
+    const users = db.users.filter(u => u.role !== 'admin').map(u => ({
+      id: u.id, name: u.name, email: u.email, phone: u.phone || '',
+      location: u.location || '', role: u.role, blocked: !!u.blocked, createdAt: u.createdAt
+    }));
+
+    const blockedList = [];
+    db.users.filter(u => u.role !== 'admin' && u.blocked).forEach(u => {
+      blockedList.push({ type: 'client', id: u.id, name: u.name, email: u.email, phone: u.phone || '', location: u.location || '', createdAt: u.createdAt });
+    });
+    db.providers.filter(p => p.blocked).forEach(p => {
+      blockedList.push({ type: 'provider', id: p.id, userId: p.userId, name: p.name, category: p.category, area: p.area, phone: p.phone || '', createdAt: p.createdAt });
+    });
+
+    sendJson(res, 200, {
+      totalUsers: users.length,
+      totalProviders: db.providers.length,
+      totalRequests: db.requests.length,
+      users, providers: db.providers, requests: db.requests, blockedList
+    });
+    return;
+  }
+
+  if (urlPath.startsWith('/api/admin/providers/') && !urlPath.endsWith('/verify') && !urlPath.endsWith('/block') && req.method === 'PUT') {
+    const id = Number(urlPath.split('/')[4]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      try {
+        const data = JSON.parse(body);
+        const dbNow = readDb();
+        const p = dbNow.providers.find(x => x.id === id);
+        if (!p) return sendJson(res, 404, { error: 'Provider not found' });
+        if (data.name !== undefined) p.name = data.name;
+        if (data.category !== undefined) p.category = data.category;
+        if (data.area !== undefined) p.area = data.area;
+        if (data.startingPrice !== undefined) p.startingPrice = Number(data.startingPrice) || 0;
+        if (data.phone !== undefined) p.phone = data.phone;
+        if (data.bio !== undefined) p.bio = data.bio;
+        if (data.profilePic !== undefined) p.profilePic = data.profilePic;
+        if (data.workPhotos !== undefined) p.workPhotos = data.workPhotos.slice(0, 5);
+        if (data.nrcDoc !== undefined) p.nrcDoc = data.nrcDoc;
+        if (data.certDoc !== undefined) p.certDoc = data.certDoc;
+        if (data.verified !== undefined) p.verified = !!data.verified;
+        writeDb(dbNow);
+        sendJson(res, 200, p);
+      } catch { sendJson(res, 400, { error: 'Invalid data' }); }
+    });
+    return;
+  }
+
+  if (urlPath.startsWith('/api/admin/providers/') && urlPath.endsWith('/verify') && req.method === 'POST') {
+    const id = Number(urlPath.split('/')[4]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
+    const p = db.providers.find(x => x.id === id);
+    if (!p) return sendJson(res, 404, { error: 'Provider not found' });
+    p.verified = !p.verified;
+    writeDb(db);
+    sendJson(res, 200, p);
+    return;
+  }
+
+  if (urlPath.startsWith('/api/admin/providers/') && urlPath.endsWith('/block') && req.method === 'POST') {
+    const id = Number(urlPath.split('/')[4]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
+    const p = db.providers.find(x => x.id === id);
+    if (!p) return sendJson(res, 404, { error: 'Provider not found' });
+    p.blocked = !p.blocked;
+    writeDb(db);
+    sendJson(res, 200, p);
+    return;
+  }
+
+  if (urlPath.startsWith('/api/admin/providers/') && req.method === 'DELETE') {
+    const id = Number(urlPath.split('/')[4]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
+    const p = db.providers.find(x => x.id === id);
+    if (!p) return sendJson(res, 404, { error: 'Provider not found' });
+    const uid = p.userId;
+    db.providers = db.providers.filter(x => x.id !== id);
+    db.users = db.users.filter(u => u.id !== uid);
+    db.requests = db.requests.filter(r => r.acceptedBy !== uid && r.customerId !== uid);
+    Object.keys(db.sessions).forEach(t => { if (db.sessions[t] === uid) delete db.sessions[t]; });
+    writeDb(db);
+    sendJson(res, 200, { success: true });
+    return;
+  }
+
+  if (urlPath.startsWith('/api/admin/users/') && !urlPath.endsWith('/block') && req.method === 'PUT') {
+    const id = Number(urlPath.split('/')[4]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      try {
+        const data = JSON.parse(body);
+        const dbNow = readDb();
+        const u = dbNow.users.find(x => x.id === id && x.role !== 'admin');
+        if (!u) return sendJson(res, 404, { error: 'Client not found' });
+        if (data.name !== undefined) u.name = data.name.trim();
+        if (data.email !== undefined) u.email = data.email.trim().toLowerCase();
+        if (data.phone !== undefined) u.phone = data.phone.trim();
+        if (data.location !== undefined) u.location = data.location.trim();
+        const prov = dbNow.providers.find(p => p.userId === u.id);
+        if (prov && data.name !== undefined) prov.name = u.name;
+        dbNow.requests.forEach(r => {
+          if (r.customerId === u.id) {
+            if (data.name !== undefined) r.customerName = u.name;
+            if (data.phone !== undefined) r.customerPhone = u.phone;
+            if (data.location !== undefined) r.customerLocation = u.location;
+          }
+        });
+        writeDb(dbNow);
+        sendJson(res, 200, { id: u.id, name: u.name, email: u.email, phone: u.phone || '', location: u.location || '', role: u.role });
+      } catch { sendJson(res, 400, { error: 'Invalid data' }); }
+    });
+    return;
+  }
+
+  if (urlPath.startsWith('/api/admin/users/') && urlPath.endsWith('/block') && req.method === 'POST') {
+    const id = Number(urlPath.split('/')[4]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
+    const u = db.users.find(x => x.id === id && x.role !== 'admin');
+    if (!u) return sendJson(res, 404, { error: 'Client not found' });
+    u.blocked = !u.blocked;
+    if (u.blocked) {
+      Object.keys(db.sessions).forEach(t => { if (db.sessions[t] === u.id) delete db.sessions[t]; });
+    }
+    writeDb(db);
+    sendJson(res, 200, u);
+    return;
+  }
+
+  if (urlPath.startsWith('/api/admin/users/') && req.method === 'DELETE') {
+    const id = Number(urlPath.split('/')[4]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
+    const u = db.users.find(x => x.id === id && x.role !== 'admin');
+    if (!u) return sendJson(res, 404, { error: 'Client not found' });
+    db.users = db.users.filter(x => x.id !== id);
+    db.requests = db.requests.filter(r => r.customerId !== id);
+    Object.keys(db.sessions).forEach(t => { if (db.sessions[t] === id) delete db.sessions[t]; });
+    writeDb(db);
+    sendJson(res, 200, { success: true });
+    return;
+  }
+
+  // ================= PAGES =================
+  if (urlPath === '/admin') {
+    const adminFile = path.join(__dirname, 'admin.html');
+    if (fs.existsSync(adminFile)) {
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+      return fs.createReadStream(adminFile).pipe(res);
+    }
+  }
+
+  if (urlPath === '/dashboard') {
+    const dashFile = path.join(__dirname, 'dashboard.html');
+    if (fs.existsSync(dashFile)) {
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+      return fs.createReadStream(dashFile).pipe(res);
+    }
+  }
+
+  if (urlPath === '/terms') {
+    const termsFile = path.join(__dirname, 'terms.html');
+    if (fs.existsSync(termsFile)) {
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+      return fs.createReadStream(termsFile).pipe(res);
+    }
+  }
+
+  if (urlPath === '/privacy') {
+    const privacyFile = path.join(__dirname, 'privacy.html');
+    if (fs.existsSync(privacyFile)) {
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+      return fs.createReadStream(privacyFile).pipe(res);
+    }
+  }
+
+  let filePath = urlPath === '/' ? '/index.html' : urlPath;
+  filePath = path.join(__dirname, filePath);
+  if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+    const ext = path.extname(filePath);
+    res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+    fs.createReadStream(filePath).pipe(res);
+  } else {
+    res.writeHead(404);
+    res.end('Not Found');
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`Chitloom Services running at http://localhost:${PORT}`);
+});
