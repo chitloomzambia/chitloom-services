@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 
 const PORT = process.env.PORT || 3000;
-const DB_FILE = path.join(__dirname, 'db.json');
+const DB_FILE = path.join('/data', 'db.json');
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
 const GMAIL_USER = process.env.GMAIL_USER || '';
