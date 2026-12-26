@@ -2,27 +2,17 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const nodemailer = require('nodemailer');
 
 const PORT = process.env.PORT || 3000;
 const DB_FILE = path.join('/data', 'db.json');
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
-const GMAIL_USER = process.env.GMAIL_USER || '';
-const GMAIL_APP_PASS = process.env.GMAIL_APP_PASS || '';
+const BREVO_API_KEY = process.env.BREVO_API_KEY || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 
-let transporter = null;
-if (GMAIL_USER && GMAIL_APP_PASS) {
-  transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: GMAIL_USER, pass: GMAIL_APP_PASS }
-  });
-}
-
 async function sendBookingEmail(request) {
-  if (!transporter || !ADMIN_EMAIL) {
-    console.log('[Email skipped] Set ADMIN_EMAIL, GMAIL_USER, GMAIL_APP_PASS to receive booking emails. Booking:', request.category, request.area);
+  if (!BREVO_API_KEY || !ADMIN_EMAIL) {
+    console.log('[Email skipped] Set BREVO_API_KEY and ADMIN_EMAIL. Booking:', request.category, request.area);
     return;
   }
   const html = `
@@ -40,16 +30,31 @@ async function sendBookingEmail(request) {
         <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Direct booking?</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.directProviderName ? 'Yes — ' + request.directProviderName : 'No — Open request'}</td></tr>
       </table>
       <p style="margin-top:16px;font-size:13px;color:#5A7066;">Open your admin dashboard to view and follow up:</p>
-      <p><a href="https://chitloom-services.up.railway.app/admin" style="color:#1F4A38;font-weight:700;">Open Admin Panel</a></p>
+      <p><a href="https://chitloom-services-production.up.railway.app/admin" style="color:#1F4A38;font-weight:700;">Open Admin Panel</a></p>
     </div>
   `;
+
   try {
-    await transporter.sendMail({
-      from: `"Chitloom Services" <${GMAIL_USER}>`,
-      to: ADMIN_EMAIL,
-      subject: `🚨 New booking: ${request.category} in ${request.area} — ${request.customerName}`,
-      html
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': BREVO_API_KEY,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({
+        sender: { name: 'Chitloom Services', email: 'chitloomzambia@gmail.com' },
+        to: [{ email: ADMIN_EMAIL }],
+        subject: `🚨 New booking: ${request.category} in ${request.area} — ${request.customerName}`,
+        htmlContent: html
+      })
     });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error('Brevo email failed:', res.status, errText);
+      return;
+    }
     console.log('Booking email sent to', ADMIN_EMAIL);
   } catch (err) {
     console.error('Failed to send booking email:', err.message);
@@ -60,6 +65,10 @@ function hashPassword(pw) { return crypto.createHash('sha256').update(pw).digest
 function genToken() { return crypto.randomBytes(32).toString('hex'); }
 
 function readDb() {
+  // Ensure /data dir exists
+  if (!fs.existsSync('/data')) {
+    try { fs.mkdirSync('/data'); } catch {}
+  }
   if (!fs.existsSync(DB_FILE)) {
     const db = {
       users: [{
@@ -79,7 +88,6 @@ function readDb() {
   if (!db.requests) db.requests = [];
   if (!db.sessions) db.sessions = {};
 
-  // Ensure admin user exists and sync password from ADMIN_PASSWORD env if present
   let admin = db.users.find(u => u.role === 'admin');
   if (!admin) {
     admin = {
@@ -91,7 +99,6 @@ function readDb() {
     db.users.push(admin);
     fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
   } else if (process.env.ADMIN_PASSWORD) {
-    // If ADMIN_PASSWORD env is set, enforce it so Railway restarts keep your password
     if (admin.passwordHash !== hashPassword(ADMIN_PASSWORD)) {
       admin.passwordHash = hashPassword(ADMIN_PASSWORD);
       fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
@@ -147,7 +154,7 @@ const MIME_TYPES = {
 const server = http.createServer((req, res) => {
   const urlPath = req.url.split('?')[0];
 
-  // ================= AUTH =================
+  // AUTH (signup, login, logout, me, change-password) and all other routes
   if (urlPath === '/api/signup' && req.method === 'POST') {
     let body = '';
     req.on('data', c => body += c);
@@ -256,7 +263,6 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // ================= CHANGE PASSWORD =================
   if (urlPath === '/api/change-password' && req.method === 'POST') {
     const db = readDb();
     const user = getSessionUser(req, db);
@@ -281,7 +287,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // ================= PROVIDERS =================
+  // PROVIDERS
   if (urlPath === '/api/providers' && req.method === 'GET') {
     const db = readDb();
     const user = getSessionUser(req, db);
@@ -372,7 +378,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // ================= REQUESTS =================
+  // REQUESTS
   if (urlPath === '/api/requests' && req.method === 'GET') {
     const db = readDb();
     const user = getSessionUser(req, db);
@@ -494,7 +500,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // ================= ADMIN =================
+  // ADMIN
   if (urlPath === '/api/admin/overview' && req.method === 'GET') {
     const db = readDb();
     const user = getSessionUser(req, db);
@@ -660,7 +666,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // ================= PAGES =================
+  // PAGES
   if (urlPath === '/admin') {
     const adminFile = path.join(__dirname, 'admin.html');
     if (fs.existsSync(adminFile)) {
@@ -668,7 +674,6 @@ const server = http.createServer((req, res) => {
       return fs.createReadStream(adminFile).pipe(res);
     }
   }
-
   if (urlPath === '/dashboard') {
     const dashFile = path.join(__dirname, 'dashboard.html');
     if (fs.existsSync(dashFile)) {
@@ -676,7 +681,6 @@ const server = http.createServer((req, res) => {
       return fs.createReadStream(dashFile).pipe(res);
     }
   }
-
   if (urlPath === '/terms') {
     const termsFile = path.join(__dirname, 'terms.html');
     if (fs.existsSync(termsFile)) {
@@ -684,7 +688,6 @@ const server = http.createServer((req, res) => {
       return fs.createReadStream(termsFile).pipe(res);
     }
   }
-
   if (urlPath === '/privacy') {
     const privacyFile = path.join(__dirname, 'privacy.html');
     if (fs.existsSync(privacyFile)) {
@@ -707,7 +710,7 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Chitloom Services running at http://localhost:${PORT}`);
-  if (transporter) console.log(`Email notifications enabled → ${ADMIN_EMAIL}`);
-  else console.log('Email notifications OFF (set ADMIN_EMAIL, GMAIL_USER, GMAIL_APP_PASS)');
+  if (BREVO_API_KEY && ADMIN_EMAIL) console.log(`Brevo email notifications enabled → ${ADMIN_EMAIL}`);
+  else console.log('Email notifications OFF (set BREVO_API_KEY and ADMIN_EMAIL)');
   if (process.env.ADMIN_PASSWORD) console.log('Admin password locked from ADMIN_PASSWORD env');
 });
