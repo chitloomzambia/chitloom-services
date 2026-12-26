@@ -2,9 +2,59 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 
 const PORT = process.env.PORT || 3000;
 const DB_FILE = path.join(__dirname, 'db.json');
+
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
+const GMAIL_USER = process.env.GMAIL_USER || '';
+const GMAIL_APP_PASS = process.env.GMAIL_APP_PASS || '';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
+
+let transporter = null;
+if (GMAIL_USER && GMAIL_APP_PASS) {
+  transporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: GMAIL_USER, pass: GMAIL_APP_PASS }
+  });
+}
+
+async function sendBookingEmail(request) {
+  if (!transporter || !ADMIN_EMAIL) {
+    console.log('[Email skipped] Set ADMIN_EMAIL, GMAIL_USER, GMAIL_APP_PASS to receive booking emails. Booking:', request.category, request.area);
+    return;
+  }
+  const html = `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#F8FAF8;border-radius:12px;">
+      <h2 style="color:#1F4A38;margin-bottom:4px;">New Booking on Chitloom Services</h2>
+      <p style="color:#5A7066;font-size:14px;margin-bottom:16px;">A client just requested a service.</p>
+      <table style="width:100%;border-collapse:collapse;background:#fff;border-radius:10px;font-size:14px;">
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Client</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.customerName} · ☎ ${request.customerPhone || '—'}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Client location</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.customerLocation || '—'}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Category</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.category}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Area</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.area}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Description</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.description}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Budget</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">ZMW ${request.budget || 0}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Preferred date/time</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.preferredDate || 'Not set'}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Direct booking?</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.directProviderName ? 'Yes — ' + request.directProviderName : 'No — Open request'}</td></tr>
+      </table>
+      <p style="margin-top:16px;font-size:13px;color:#5A7066;">Open your admin dashboard to view and follow up:</p>
+      <p><a href="https://chitloom-services.up.railway.app/admin" style="color:#1F4A38;font-weight:700;">Open Admin Panel</a></p>
+    </div>
+  `;
+  try {
+    await transporter.sendMail({
+      from: `"Chitloom Services" <${GMAIL_USER}>`,
+      to: ADMIN_EMAIL,
+      subject: `🚨 New booking: ${request.category} in ${request.area} — ${request.customerName}`,
+      html
+    });
+    console.log('Booking email sent to', ADMIN_EMAIL);
+  } catch (err) {
+    console.error('Failed to send booking email:', err.message);
+  }
+}
 
 function hashPassword(pw) { return crypto.createHash('sha256').update(pw).digest('hex'); }
 function genToken() { return crypto.randomBytes(32).toString('hex'); }
@@ -14,7 +64,7 @@ function readDb() {
     const db = {
       users: [{
         id: 1, name: 'Chitloom Admin', email: 'admin@chitloom.zm',
-        passwordHash: hashPassword('admin123'), role: 'admin',
+        passwordHash: hashPassword(ADMIN_PASSWORD), role: 'admin',
         phone: '', location: '', blocked: false,
         createdAt: new Date().toISOString()
       }],
@@ -28,6 +78,26 @@ function readDb() {
   if (!db.providers) db.providers = [];
   if (!db.requests) db.requests = [];
   if (!db.sessions) db.sessions = {};
+
+  // Ensure admin user exists and sync password from ADMIN_PASSWORD env if present
+  let admin = db.users.find(u => u.role === 'admin');
+  if (!admin) {
+    admin = {
+      id: 1, name: 'Chitloom Admin', email: 'admin@chitloom.zm',
+      passwordHash: hashPassword(ADMIN_PASSWORD), role: 'admin',
+      phone: '', location: '', blocked: false,
+      createdAt: new Date().toISOString()
+    };
+    db.users.push(admin);
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+  } else if (process.env.ADMIN_PASSWORD) {
+    // If ADMIN_PASSWORD env is set, enforce it so Railway restarts keep your password
+    if (admin.passwordHash !== hashPassword(ADMIN_PASSWORD)) {
+      admin.passwordHash = hashPassword(ADMIN_PASSWORD);
+      fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+    }
+  }
+
   db.users.forEach(u => { if (u.blocked === undefined) u.blocked = false; });
   db.providers.forEach(p => {
     if (p.blocked === undefined) p.blocked = false;
@@ -65,10 +135,7 @@ function publicProvider(p) {
 
 function scrubRequestForProvider(r, userId) {
   const isMine = r.acceptedBy === userId && r.status !== 'pending';
-  return {
-    ...r,
-    customerPhone: isMine ? r.customerPhone : 'Hidden until you accept'
-  };
+  return { ...r, customerPhone: isMine ? r.customerPhone : 'Hidden until you accept' };
 }
 
 const MIME_TYPES = {
@@ -184,6 +251,31 @@ const server = http.createServer((req, res) => {
         if (location !== undefined) u.location = location.trim();
         writeDb(dbNow);
         sendJson(res, 200, { id: u.id, name: u.name, email: u.email, phone: u.phone || '', location: u.location || '', role: u.role });
+      } catch { sendJson(res, 400, { error: 'Invalid data' }); }
+    });
+    return;
+  }
+
+  // ================= CHANGE PASSWORD =================
+  if (urlPath === '/api/change-password' && req.method === 'POST') {
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user) return sendJson(res, 401, { error: 'Not logged in' });
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      try {
+        const { currentPassword, newPassword } = JSON.parse(body);
+        if (!currentPassword || !newPassword) return sendJson(res, 400, { error: 'Current and new password are required' });
+        if (newPassword.length < 6) return sendJson(res, 400, { error: 'New password must be at least 6 characters' });
+        const dbNow = readDb();
+        const u = dbNow.users.find(x => x.id === user.id);
+        if (!u || u.passwordHash !== hashPassword(currentPassword)) {
+          return sendJson(res, 400, { error: 'Current password is incorrect' });
+        }
+        u.passwordHash = hashPassword(newPassword);
+        writeDb(dbNow);
+        sendJson(res, 200, { success: true });
       } catch { sendJson(res, 400, { error: 'Invalid data' }); }
     });
     return;
@@ -337,6 +429,7 @@ const server = http.createServer((req, res) => {
         };
         dbNow.requests.unshift(request);
         writeDb(dbNow);
+        sendBookingEmail(request);
         sendJson(res, 201, request);
       } catch { sendJson(res, 400, { error: 'Invalid data' }); }
     });
@@ -614,4 +707,7 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Chitloom Services running at http://localhost:${PORT}`);
+  if (transporter) console.log(`Email notifications enabled → ${ADMIN_EMAIL}`);
+  else console.log('Email notifications OFF (set ADMIN_EMAIL, GMAIL_USER, GMAIL_APP_PASS)');
+  if (process.env.ADMIN_PASSWORD) console.log('Admin password locked from ADMIN_PASSWORD env');
 });

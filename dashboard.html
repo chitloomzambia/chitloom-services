@@ -25,7 +25,7 @@
     .header-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--brand-green); font-size: 1.1rem; }
     .brand small { display: block; font-size: 0.6rem; letter-spacing: 0.14em; color: var(--muted); text-transform: uppercase; font-weight: 600; }
-    .user-box { display: flex; align-items: center; gap: 12px; font-size: 0.88rem; }
+    .user-box { display: flex; align-items: center; gap: 10px; font-size: 0.88rem; flex-wrap: wrap; }
     .user-box strong { color: var(--brand-green); }
     .role-tag { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: var(--mint-soft); color: var(--mint); }
 
@@ -158,6 +158,7 @@
       <div class="user-box">
         <span id="user-role" class="role-tag">User</span>
         <strong id="user-name">...</strong>
+        <button class="btn btn-ghost btn-sm" onclick="openChangePw()">Change Password</button>
         <button class="btn btn-ghost btn-sm" onclick="logout()">Log out</button>
       </div>
     </div>
@@ -328,6 +329,30 @@
     <div class="modal" id="provider-modal-body"></div>
   </div>
 
+  <!-- CHANGE PASSWORD MODAL -->
+  <div class="modal-overlay" id="change-pw-modal">
+    <div class="modal">
+      <button class="modal-close" onclick="document.getElementById('change-pw-modal').classList.remove('open')">✕</button>
+      <h3 style="color:var(--brand-green); margin-bottom:14px;">Change My Password</h3>
+      <div id="pw-error" style="color:var(--danger); font-size:0.84rem; margin-bottom:8px;"></div>
+      <div class="form-group">
+        <label>Current Password</label>
+        <div style="position:relative;">
+          <input id="pw-current" type="password" style="padding-right:38px;" />
+          <span onclick="togglePw('pw-current', this)" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer;">👁</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>New Password (min 6 characters)</label>
+        <div style="position:relative;">
+          <input id="pw-new" type="password" style="padding-right:38px;" />
+          <span onclick="togglePw('pw-new', this)" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer;">👁</span>
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="submitChangePw()">Save New Password</button>
+    </div>
+  </div>
+
   <script>
     const TOKEN_KEY = 'chitloom_services_token';
     let currentProviderProfile = null;
@@ -348,6 +373,37 @@
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem('chitloom_services_user');
       window.location.href = '/';
+    }
+
+    function openChangePw() {
+      document.getElementById('pw-error').textContent = '';
+      document.getElementById('pw-current').value = '';
+      document.getElementById('pw-new').value = '';
+      document.getElementById('change-pw-modal').classList.add('open');
+    }
+
+    function togglePw(id, el) {
+      const input = document.getElementById(id);
+      if (input.type === 'password') { input.type = 'text'; el.textContent = '🙈'; }
+      else { input.type = 'password'; el.textContent = '👁'; }
+    }
+
+    async function submitChangePw() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      const currentPassword = document.getElementById('pw-current').value;
+      const newPassword = document.getElementById('pw-new').value;
+      const errEl = document.getElementById('pw-error');
+      errEl.textContent = '';
+
+      const res = await fetch('/api/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ currentPassword, newPassword })
+      });
+      const data = await res.json();
+      if (!res.ok) { errEl.textContent = data.error || 'Could not change password'; return; }
+      alert('Password changed successfully!');
+      document.getElementById('change-pw-modal').classList.remove('open');
     }
 
     function switchProvTab(tab) {
