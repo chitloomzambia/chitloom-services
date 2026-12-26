@@ -10,11 +10,40 @@ const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
 const BREVO_API_KEY = process.env.BREVO_API_KEY || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 
-async function sendBookingEmail(request) {
-  if (!BREVO_API_KEY || !ADMIN_EMAIL) {
-    console.log('[Email skipped] Set BREVO_API_KEY and ADMIN_EMAIL. Booking:', request.category, request.area);
+// ---------- BREVO EMAIL HELPERS ----------
+async function sendBrevoEmail(toEmail, subject, html) {
+  if (!BREVO_API_KEY || !toEmail) {
+    console.log('[Email skipped] missing BREVO_API_KEY or recipient email');
     return;
   }
+  try {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': BREVO_API_KEY,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({
+        sender: { name: 'Chitloom Services', email: 'chitloomzambia@gmail.com' },
+        to: [{ email: toEmail }],
+        subject,
+        htmlContent: html
+      })
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error('Brevo email failed:', res.status, errText);
+      return;
+    }
+    console.log('Email sent to', toEmail, '—', subject);
+  } catch (err) {
+    console.error('Failed to send email:', err.message);
+  }
+}
+
+async function sendBookingEmail(request) {
+  if (!ADMIN_EMAIL) return;
   const html = `
     <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#F8FAF8;border-radius:12px;">
       <h2 style="color:#1F4A38;margin-bottom:4px;">New Booking on Chitloom Services</h2>
@@ -33,42 +62,83 @@ async function sendBookingEmail(request) {
       <p><a href="https://chitloom-services-production.up.railway.app/admin" style="color:#1F4A38;font-weight:700;">Open Admin Panel</a></p>
     </div>
   `;
-
-  try {
-    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'api-key': BREVO_API_KEY,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({
-        sender: { name: 'Chitloom Services', email: 'chitloomzambia@gmail.com' },
-        to: [{ email: ADMIN_EMAIL }],
-        subject: `🚨 New booking: ${request.category} in ${request.area} — ${request.customerName}`,
-        htmlContent: html
-      })
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      console.error('Brevo email failed:', res.status, errText);
-      return;
-    }
-    console.log('Booking email sent to', ADMIN_EMAIL);
-  } catch (err) {
-    console.error('Failed to send booking email:', err.message);
-  }
+  await sendBrevoEmail(ADMIN_EMAIL, `🚨 New booking: ${request.category} in ${request.area} — ${request.customerName}`, html);
 }
 
+// Email to provider when a new job is available for them
+async function sendProviderNewJobEmail(providerUser, request, isDirect) {
+  if (!providerUser || !providerUser.email) return;
+  const html = `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#F8FAF8;border-radius:12px;">
+      <h2 style="color:#1F4A38;margin-bottom:4px;">${isDirect ? 'New Direct Booking for You' : 'New Job Available'}</h2>
+      <p style="color:#5A7066;font-size:14px;margin-bottom:16px;">Hi ${providerUser.name}, a client needs a ${request.category}.</p>
+      <table style="width:100%;border-collapse:collapse;background:#fff;border-radius:10px;font-size:14px;">
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Client</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.customerName}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Area</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.area}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Description</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.description}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Budget</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">ZMW ${request.budget || 0}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Preferred date/time</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.preferredDate || 'Not set'}</td></tr>
+      </table>
+      <p style="margin-top:16px;font-size:13px;color:#5A7066;">Log in to accept or reject this job. The client's phone number will be revealed after you accept.</p>
+      <p><a href="https://chitloom-services-production.up.railway.app/dashboard" style="color:#1F4A38;font-weight:700;">Open Provider Dashboard</a></p>
+    </div>
+  `;
+  await sendBrevoEmail(providerUser.email, `📋 New ${request.category} job in ${request.area}`, html);
+}
+
+// Email to client when provider accepts
+async function sendClientAcceptedEmail(customerUser, request, providerName) {
+  if (!customerUser || !customerUser.email) return;
+  const html = `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#F8FAF8;border-radius:12px;">
+      <h2 style="color:#1F4A38;margin-bottom:4px;">✅ Your booking was accepted!</h2>
+      <p style="color:#5A7066;font-size:14px;margin-bottom:16px;">Hi ${customerUser.name}, good news — your ${request.category} request in ${request.area} has been accepted by <strong>${providerName}</strong>.</p>
+      <table style="width:100%;border-collapse:collapse;background:#fff;border-radius:10px;font-size:14px;">
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Service</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.category}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Description</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.description}</td></tr>
+        <tr><td style="padding:8px;color:#5A7066;border-bottom:1px solid #eee;"><strong>Preferred date/time</strong></td><td style="padding:8px;border-bottom:1px solid #eee;">${request.preferredDate || 'Not set'}</td></tr>
+      </table>
+      <p style="margin-top:16px;font-size:13px;color:#5A7066;">The provider will contact you on your registered phone number to coordinate the visit.</p>
+      <p><a href="https://chitloom-services-production.up.railway.app/dashboard" style="color:#1F4A38;font-weight:700;">View My Bookings</a></p>
+    </div>
+  `;
+  await sendBrevoEmail(customerUser.email, `✅ Booking accepted: ${request.category} in ${request.area}`, html);
+}
+
+// Email to client when provider declines
+async function sendClientDeclinedEmail(customerUser, request, providerName) {
+  if (!customerUser || !customerUser.email) return;
+  const html = `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#F8FAF8;border-radius:12px;">
+      <h2 style="color:#1F4A38;margin-bottom:4px;">Booking declined</h2>
+      <p style="color:#5A7066;font-size:14px;margin-bottom:16px;">Hi ${customerUser.name}, unfortunately <strong>${providerName}</strong> declined your ${request.category} request in ${request.area}.</p>
+      <p style="color:#5A7066;font-size:14px;">You can post the request as an <strong>open request</strong> so other verified providers in your area can accept it, or book a different provider directly.</p>
+      <p style="margin-top:16px;"><a href="https://chitloom-services-production.up.railway.app/dashboard" style="color:#1F4A38;font-weight:700;">Open Dashboard</a></p>
+    </div>
+  `;
+  await sendBrevoEmail(customerUser.email, `❌ Booking declined: ${request.category} in ${request.area}`, html);
+}
+
+// Email to client when job is marked completed
+async function sendClientCompletedEmail(customerUser, request) {
+  if (!customerUser || !customerUser.email) return;
+  const html = `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#F8FAF8;border-radius:12px;">
+      <h2 style="color:#1F4A38;margin-bottom:4px;">🎉 Job completed</h2>
+      <p style="color:#5A7066;font-size:14px;margin-bottom:16px;">Hi ${customerUser.name}, your ${request.category} request in ${request.area} has been marked <strong>completed</strong>.</p>
+      <p style="color:#5A7066;font-size:14px;">Thank you for using Chitloom. We'd love to hear how it went — log in to review the provider.</p>
+      <p style="margin-top:16px;"><a href="https://chitloom-services-production.up.railway.app/dashboard" style="color:#1F4A38;font-weight:700;">Open Dashboard</a></p>
+    </div>
+  `;
+  await sendBrevoEmail(customerUser.email, `✅ Job completed: ${request.category} in ${request.area}`, html);
+}
+
+// ---------- PASSWORD + DB UTILS ----------
 function hashPassword(pw) { return crypto.createHash('sha256').update(pw).digest('hex'); }
 function genToken() { return crypto.randomBytes(32).toString('hex'); }
 
 function readDb() {
-  // Ensure /data dir exists
-  if (!fs.existsSync('/data')) {
-    try { fs.mkdirSync('/data'); } catch {}
-  }
+  if (!fs.existsSync('/data')) { try { fs.mkdirSync('/data'); } catch {} }
   if (!fs.existsSync(DB_FILE)) {
     const db = {
       users: [{
@@ -87,7 +157,6 @@ function readDb() {
   if (!db.providers) db.providers = [];
   if (!db.requests) db.requests = [];
   if (!db.sessions) db.sessions = {};
-
   let admin = db.users.find(u => u.role === 'admin');
   if (!admin) {
     admin = {
@@ -104,7 +173,6 @@ function readDb() {
       fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
     }
   }
-
   db.users.forEach(u => { if (u.blocked === undefined) u.blocked = false; });
   db.providers.forEach(p => {
     if (p.blocked === undefined) p.blocked = false;
@@ -129,7 +197,6 @@ function sendJson(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(data));
 }
-
 function publicProvider(p) {
   return {
     id: p.id, name: p.name, category: p.category, area: p.area,
@@ -139,7 +206,6 @@ function publicProvider(p) {
     verified: !!p.verified, busy: !!p.busy, rating: p.rating || 5.0
   };
 }
-
 function scrubRequestForProvider(r, userId) {
   const isMine = r.acceptedBy === userId && r.status !== 'pending';
   return { ...r, customerPhone: isMine ? r.customerPhone : 'Hidden until you accept' };
@@ -154,7 +220,7 @@ const MIME_TYPES = {
 const server = http.createServer((req, res) => {
   const urlPath = req.url.split('?')[0];
 
-  // AUTH (signup, login, logout, me, change-password) and all other routes
+  // ============ AUTH ============
   if (urlPath === '/api/signup' && req.method === 'POST') {
     let body = '';
     req.on('data', c => body += c);
@@ -200,14 +266,10 @@ const server = http.createServer((req, res) => {
         if (!user || user.passwordHash !== hashPassword(password)) {
           return sendJson(res, 401, { error: 'Invalid email or password' });
         }
-        if (user.blocked) {
-          return sendJson(res, 403, { error: 'Your account has been blocked by Chitloom admin. Contact support.' });
-        }
+        if (user.blocked) return sendJson(res, 403, { error: 'Your account has been blocked by Chitloom admin. Contact support.' });
         if (user.role === 'provider') {
           const prof = db.providers.find(p => p.userId === user.id);
-          if (prof && prof.blocked) {
-            return sendJson(res, 403, { error: 'Your provider profile has been blocked by Chitloom admin.' });
-          }
+          if (prof && prof.blocked) return sendJson(res, 403, { error: 'Your provider profile has been blocked by Chitloom admin.' });
         }
         const token = genToken();
         db.sessions[token] = user.id;
@@ -234,10 +296,7 @@ const server = http.createServer((req, res) => {
     const db = readDb();
     const user = getSessionUser(req, db);
     if (!user) return sendJson(res, 401, { error: 'Not logged in or blocked' });
-    sendJson(res, 200, {
-      id: user.id, name: user.name, email: user.email,
-      phone: user.phone || '', location: user.location || '', role: user.role
-    });
+    sendJson(res, 200, { id: user.id, name: user.name, email: user.email, phone: user.phone || '', location: user.location || '', role: user.role });
     return;
   }
 
@@ -276,9 +335,7 @@ const server = http.createServer((req, res) => {
         if (newPassword.length < 6) return sendJson(res, 400, { error: 'New password must be at least 6 characters' });
         const dbNow = readDb();
         const u = dbNow.users.find(x => x.id === user.id);
-        if (!u || u.passwordHash !== hashPassword(currentPassword)) {
-          return sendJson(res, 400, { error: 'Current password is incorrect' });
-        }
+        if (!u || u.passwordHash !== hashPassword(currentPassword)) return sendJson(res, 400, { error: 'Current password is incorrect' });
         u.passwordHash = hashPassword(newPassword);
         writeDb(dbNow);
         sendJson(res, 200, { success: true });
@@ -287,14 +344,12 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // PROVIDERS
+  // ============ PROVIDERS ============
   if (urlPath === '/api/providers' && req.method === 'GET') {
     const db = readDb();
     const user = getSessionUser(req, db);
     const isAdmin = user && user.role === 'admin';
-    const list = db.providers
-      .filter(p => !p.blocked && (p.verified || isAdmin))
-      .map(publicProvider);
+    const list = db.providers.filter(p => !p.blocked && (p.verified || isAdmin)).map(publicProvider);
     sendJson(res, 200, list);
     return;
   }
@@ -378,7 +433,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // REQUESTS
+  // ============ REQUESTS ============
   if (urlPath === '/api/requests' && req.method === 'GET') {
     const db = readDb();
     const user = getSessionUser(req, db);
@@ -391,12 +446,8 @@ const server = http.createServer((req, res) => {
       const visible = db.requests.filter(r => {
         if (r.acceptedBy === user.id) return true;
         if (r.status !== 'pending') return false;
-        if (r.directProviderId === profile.id) {
-          return !(r.rejectedBy && r.rejectedBy.includes(profile.id));
-        }
-        if (!r.directProviderId && r.category === profile.category) {
-          return !(r.rejectedBy && r.rejectedBy.includes(profile.id));
-        }
+        if (r.directProviderId === profile.id) return !(r.rejectedBy && r.rejectedBy.includes(profile.id));
+        if (!r.directProviderId && r.category === profile.category) return !(r.rejectedBy && r.rejectedBy.includes(profile.id));
         return false;
       });
       return sendJson(res, 200, visible.map(r => scrubRequestForProvider(r, user.id)));
@@ -411,7 +462,7 @@ const server = http.createServer((req, res) => {
     if (!user || user.role !== 'customer') return sendJson(res, 403, { error: 'Customer account required' });
     let body = '';
     req.on('data', c => body += c);
-    req.on('end', () => {
+    req.on('end', async () => {
       try {
         const { category, area, description, budget, preferredDate, directProviderId, directProviderName } = JSON.parse(body);
         if (!category || !area || !description) return sendJson(res, 400, { error: 'Category, area, and description required' });
@@ -419,9 +470,7 @@ const server = http.createServer((req, res) => {
         const dbNow = readDb();
         if (directProviderId) {
           const p = dbNow.providers.find(x => x.id === Number(directProviderId));
-          if (!p || !p.verified || p.blocked) {
-            return sendJson(res, 400, { error: 'This provider is not available for direct booking' });
-          }
+          if (!p || !p.verified || p.blocked) return sendJson(res, 400, { error: 'This provider is not available for direct booking' });
         }
         const request = {
           id: Date.now(), customerId: user.id, customerName: user.name,
@@ -436,6 +485,24 @@ const server = http.createServer((req, res) => {
         dbNow.requests.unshift(request);
         writeDb(dbNow);
         sendBookingEmail(request);
+
+        // Notify provider(s)
+        if (directProviderId) {
+          const p = dbNow.providers.find(x => x.id === Number(directProviderId));
+          if (p) {
+            const providerUser = dbNow.users.find(u => u.id === p.userId);
+            sendProviderNewJobEmail(providerUser, request, true);
+          }
+        } else {
+          // Open request: email all verified providers in that category
+          dbNow.providers
+            .filter(p => p.verified && !p.blocked && p.category === category)
+            .forEach(p => {
+              const providerUser = dbNow.users.find(u => u.id === p.userId);
+              sendProviderNewJobEmail(providerUser, request, false);
+            });
+        }
+
         sendJson(res, 201, request);
       } catch { sendJson(res, 400, { error: 'Invalid data' }); }
     });
@@ -451,12 +518,15 @@ const server = http.createServer((req, res) => {
     if (!profile) return sendJson(res, 400, { error: 'Complete your profile first' });
     const reqObj = db.requests.find(r => r.id === id);
     if (!reqObj) return sendJson(res, 404, { error: 'Request not found' });
-
     if (!reqObj.rejectedBy) reqObj.rejectedBy = [];
     if (!reqObj.rejectedBy.includes(profile.id)) reqObj.rejectedBy.push(profile.id);
+
+    // If direct booking, mark declined & email client
     if (reqObj.directProviderId === profile.id && reqObj.status === 'pending') {
       reqObj.status = 'declined';
       reqObj.declinedBy = profile.name;
+      const customerUser = db.users.find(u => u.id === reqObj.customerId);
+      sendClientDeclinedEmail(customerUser, reqObj, profile.name);
     }
     writeDb(db);
     sendJson(res, 200, { success: true });
@@ -475,11 +545,14 @@ const server = http.createServer((req, res) => {
     const reqObj = db.requests.find(r => r.id === id);
     if (!reqObj) return sendJson(res, 404, { error: 'Request not found' });
     if (reqObj.status !== 'pending') return sendJson(res, 400, { error: 'Request already taken or declined' });
-    if (reqObj.directProviderId && reqObj.directProviderId !== profile.id) {
-      return sendJson(res, 403, { error: 'This job was booked directly for another provider' });
-    }
+    if (reqObj.directProviderId && reqObj.directProviderId !== profile.id) return sendJson(res, 403, { error: 'This job was booked directly for another provider' });
     reqObj.status = 'accepted'; reqObj.acceptedBy = user.id; reqObj.acceptedProviderName = profile.name;
     writeDb(db);
+
+    // Email client that their booking was accepted
+    const customerUser = db.users.find(u => u.id === reqObj.customerId);
+    sendClientAcceptedEmail(customerUser, reqObj, profile.name);
+
     sendJson(res, 200, reqObj);
     return;
   }
@@ -496,21 +569,24 @@ const server = http.createServer((req, res) => {
     }
     reqObj.status = 'completed';
     writeDb(db);
+
+    // Email client when completed
+    const customerUser = db.users.find(u => u.id === reqObj.customerId);
+    sendClientCompletedEmail(customerUser, reqObj);
+
     sendJson(res, 200, reqObj);
     return;
   }
 
-  // ADMIN
+  // ============ ADMIN ============
   if (urlPath === '/api/admin/overview' && req.method === 'GET') {
     const db = readDb();
     const user = getSessionUser(req, db);
     if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
-
     const users = db.users.filter(u => u.role !== 'admin').map(u => ({
       id: u.id, name: u.name, email: u.email, phone: u.phone || '',
       location: u.location || '', role: u.role, blocked: !!u.blocked, createdAt: u.createdAt
     }));
-
     const blockedList = [];
     db.users.filter(u => u.role !== 'admin' && u.blocked).forEach(u => {
       blockedList.push({ type: 'client', id: u.id, name: u.name, email: u.email, phone: u.phone || '', location: u.location || '', createdAt: u.createdAt });
@@ -518,7 +594,6 @@ const server = http.createServer((req, res) => {
     db.providers.filter(p => p.blocked).forEach(p => {
       blockedList.push({ type: 'provider', id: p.id, userId: p.userId, name: p.name, category: p.category, area: p.area, phone: p.phone || '', createdAt: p.createdAt });
     });
-
     sendJson(res, 200, {
       totalUsers: users.length,
       totalProviders: db.providers.length,
@@ -643,9 +718,7 @@ const server = http.createServer((req, res) => {
     const u = db.users.find(x => x.id === id && x.role !== 'admin');
     if (!u) return sendJson(res, 404, { error: 'Client not found' });
     u.blocked = !u.blocked;
-    if (u.blocked) {
-      Object.keys(db.sessions).forEach(t => { if (db.sessions[t] === u.id) delete db.sessions[t]; });
-    }
+    if (u.blocked) Object.keys(db.sessions).forEach(t => { if (db.sessions[t] === u.id) delete db.sessions[t]; });
     writeDb(db);
     sendJson(res, 200, u);
     return;
@@ -666,7 +739,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // PAGES
+  // ============ PAGES ============
   if (urlPath === '/admin') {
     const adminFile = path.join(__dirname, 'admin.html');
     if (fs.existsSync(adminFile)) {
