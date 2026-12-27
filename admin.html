@@ -49,6 +49,12 @@
       display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
       font-size: 0.9rem; font-weight: 600;
     }
+    .alert-banner.pulsing { animation: flash 1.2s infinite; }
+    @keyframes flash {
+      0% { background: var(--accent-soft); }
+      50% { background: #FCE3B3; }
+      100% { background: var(--accent-soft); }
+    }
     .alert-banner button { padding: 6px 12px; font-size: 0.8rem; }
 
     .admin-tabs { display: flex; gap: 8px; border-bottom: 2px solid var(--border); margin-bottom: 18px; flex-wrap: wrap; }
@@ -110,6 +116,7 @@
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <span class="live-dot" id="live-indicator">Live</span>
         <span class="last-updated" id="last-updated">—</span>
+        <button class="ghost small" id="sound-toggle" onclick="toggleSound()">🔊 Sound ON</button>
         <button class="ghost small" onclick="showDashboard()">Refresh</button>
         <button id="change-pw-btn" class="ghost small hidden" onclick="openChangePw()">Change Password</button>
         <button id="logout-btn" class="hidden" onclick="logout()">Log out</button>
@@ -130,7 +137,7 @@
     <div id="dashboard" class="hidden">
       <div id="booking-alert" class="alert-banner hidden">
         <span id="booking-alert-text">🔔 New activity</span>
-        <button class="accent" onclick="switchAdminTab('requests')">View requests</button>
+        <button class="accent" onclick="dismissBookingAlert()">View requests</button>
       </div>
       <div id="unverified-alert" class="alert-banner hidden">
         <span id="unverified-alert-text">⏳ Providers waiting for verification</span>
@@ -265,6 +272,9 @@
     let lastRequestIds = new Set();
     let pollTimer = null;
     let soundEnabled = true;
+    let soundLoopTimer = null;
+    let activeAudioCtx = null;
+    let unacknowledgedBookings = 0;
 
     function togglePw(id, el) {
       const input = document.getElementById(id);
@@ -299,15 +309,16 @@
       return 'https://wa.me/260' + digits;
     }
 
-    // Simple beep using Web Audio API — no audio file required
-    function playBeep() {
+    // ---------- SOUND ----------
+    function playBeepOnce() {
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (!activeAudioCtx) activeAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = activeAudioCtx;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.value = 880;
-        gain.gain.value = 0.15;
+        gain.gain.value = 0.18;
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start();
@@ -315,6 +326,37 @@
       } catch (e) { /* ignore */ }
     }
 
+    function startSoundLoop() {
+      if (soundLoopTimer || !soundEnabled || unacknowledgedBookings <= 0) return;
+      playBeepOnce();
+      soundLoopTimer = setInterval(() => {
+        if (!soundEnabled || unacknowledgedBookings <= 0) { stopSoundLoop(); return; }
+        playBeepOnce();
+      }, 1500);
+      document.getElementById('booking-alert').classList.add('pulsing');
+    }
+
+    function stopSoundLoop() {
+      if (soundLoopTimer) { clearInterval(soundLoopTimer); soundLoopTimer = null; }
+      document.getElementById('booking-alert').classList.remove('pulsing');
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('sound-toggle');
+      btn.textContent = soundEnabled ? '🔊 Sound ON' : '🔇 Sound OFF';
+      if (!soundEnabled) stopSoundLoop();
+      else if (unacknowledgedBookings > 0) startSoundLoop();
+    }
+
+    function dismissBookingAlert() {
+      unacknowledgedBookings = 0;
+      stopSoundLoop();
+      document.getElementById('booking-alert').classList.add('hidden');
+      switchAdminTab('requests');
+    }
+
+    // ---------- AUTH ----------
     async function login() {
       const email = document.getElementById('email').value;
       const password = document.getElementById('password').value;
@@ -336,6 +378,7 @@
       await fetch('/api/logout', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
       localStorage.removeItem(TOKEN_KEY);
       if (pollTimer) clearInterval(pollTimer);
+      stopSoundLoop();
       location.reload();
     }
 
@@ -368,9 +411,8 @@
         document.getElementById('atab-' + t).classList.toggle('active', t === tab);
         document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
       });
-      // Stop sound when opening Requests tab
-      if (tab === 'requests') {
-        document.getElementById('booking-alert').classList.add('hidden');
+      if (tab === 'requests' && unacknowledgedBookings > 0) {
+        dismissBookingAlert();
       }
     }
 
@@ -420,16 +462,15 @@
       document.getElementById('stat-accepted').textContent = d.requests.filter(r => r.status === 'accepted').length;
       document.getElementById('stat-completed').textContent = d.requests.filter(r => r.status === 'completed').length;
 
+      // Detect new bookings
       const newIds = d.requests.map(r => r.id);
       if (lastRequestIds.size > 0) {
         const added = newIds.filter(id => !lastRequestIds.has(id)).length;
         if (added > 0) {
-          document.getElementById('booking-alert-text').textContent = `🔔 ${added} new booking${added === 1 ? '' : 's'} arrived`;
+          unacknowledgedBookings += added;
+          document.getElementById('booking-alert-text').textContent = `🔔 ${unacknowledgedBookings} new booking${unacknowledgedBookings === 1 ? '' : 's'} waiting`;
           document.getElementById('booking-alert').classList.remove('hidden');
-          if (soundEnabled && !document.getElementById('view-requests').classList.contains('hidden') === false) {
-            // Only play beep if user is NOT on the requests tab
-            if (document.getElementById('view-requests').classList.contains('hidden')) playBeep();
-          }
+          if (soundEnabled) startSoundLoop();
         }
       }
       lastRequestIds = new Set(newIds);
