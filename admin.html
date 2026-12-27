@@ -159,7 +159,6 @@
         <div class="admin-tab" id="atab-blocked" onclick="switchAdminTab('blocked')">🚫 Blocked <span id="blocked-count"></span></div>
       </div>
 
-      <!-- PROVIDERS -->
       <div id="view-providers">
         <div class="card">
           <h2>Service Providers by Category</h2>
@@ -182,7 +181,6 @@
         </div>
       </div>
 
-      <!-- CLIENTS -->
       <div id="view-clients" class="hidden">
         <div class="card">
           <h2>Registered Clients</h2>
@@ -198,7 +196,6 @@
         </div>
       </div>
 
-      <!-- REQUESTS -->
       <div id="view-requests" class="hidden">
         <div class="card">
           <h2>All Service Requests</h2>
@@ -221,7 +218,6 @@
         </div>
       </div>
 
-      <!-- BLOCKED -->
       <div id="view-blocked" class="hidden">
         <div class="card">
           <h2>🚫 Blocked Clients & Providers</h2>
@@ -309,30 +305,37 @@
       return 'https://wa.me/260' + digits;
     }
 
-    // ---------- SOUND ----------
-    function playBeepOnce() {
+    // ---------- CYRENE / SIREN SOUND ----------
+    function playSirenTone() {
       try {
         if (!activeAudioCtx) activeAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
         const ctx = activeAudioCtx;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = 880;
-        gain.gain.value = 0.18;
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.35);
+        // Two-tone siren: 660Hz → 880Hz → 660Hz
+        const tones = [660, 880, 660];
+        let t = ctx.currentTime;
+        tones.forEach(freq => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.18, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.3);
+          t += 0.28;
+        });
       } catch (e) { /* ignore */ }
     }
 
     function startSoundLoop() {
-      if (soundLoopTimer || !soundEnabled || unacknowledgedBookings <= 0) return;
-      playBeepOnce();
+      if (soundLoopTimer || !soundEnabled) return;
+      playSirenTone();
       soundLoopTimer = setInterval(() => {
         if (!soundEnabled || unacknowledgedBookings <= 0) { stopSoundLoop(); return; }
-        playBeepOnce();
-      }, 1500);
+        playSirenTone();
+      }, 1000);
       document.getElementById('booking-alert').classList.add('pulsing');
     }
 
@@ -356,7 +359,6 @@
       switchAdminTab('requests');
     }
 
-    // ---------- AUTH ----------
     async function login() {
       const email = document.getElementById('email').value;
       const password = document.getElementById('password').value;
@@ -411,9 +413,7 @@
         document.getElementById('atab-' + t).classList.toggle('active', t === tab);
         document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
       });
-      if (tab === 'requests' && unacknowledgedBookings > 0) {
-        dismissBookingAlert();
-      }
+      if (tab === 'requests' && unacknowledgedBookings > 0) dismissBookingAlert();
     }
 
     function setCategoryFilter(cat) {
@@ -462,7 +462,6 @@
       document.getElementById('stat-accepted').textContent = d.requests.filter(r => r.status === 'accepted').length;
       document.getElementById('stat-completed').textContent = d.requests.filter(r => r.status === 'completed').length;
 
-      // Detect new bookings
       const newIds = d.requests.map(r => r.id);
       if (lastRequestIds.size > 0) {
         const added = newIds.filter(id => !lastRequestIds.has(id)).length;
@@ -470,7 +469,7 @@
           unacknowledgedBookings += added;
           document.getElementById('booking-alert-text').textContent = `🔔 ${unacknowledgedBookings} new booking${unacknowledgedBookings === 1 ? '' : 's'} waiting`;
           document.getElementById('booking-alert').classList.remove('hidden');
-          if (soundEnabled) startSoundLoop();
+          startSoundLoop();
         }
       }
       lastRequestIds = new Set(newIds);
@@ -598,11 +597,9 @@
         const canReopen = r.status === 'accepted';
         const canAssign = r.status === 'pending' || r.status === 'accepted' || r.status === 'declined';
         const eligibleProviders = allProviders.filter(p => p.verified && !p.blocked && p.category === r.category);
-
         const providerOptions = eligibleProviders.map(p =>
           `<option value="${p.id}" ${r.acceptedBy === p.userId ? 'selected' : ''}>${p.name}</option>`
         ).join('');
-
         tr.innerHTML = `
           <td>${r.customerName}</td>
           <td>${r.customerPhone || '—'}</td>
@@ -632,8 +629,7 @@
       const res = await fetch(`/api/admin/requests/${requestId}/unassign`, {
         method: 'POST', headers: { 'Authorization': `Bearer ${token}` }
       });
-      if (res.ok) showDashboard();
-      else alert('Could not remove provider');
+      if (res.ok) showDashboard(); else alert('Could not remove provider');
     }
 
     async function assignProvider(requestId) {
