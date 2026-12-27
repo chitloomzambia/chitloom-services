@@ -13,10 +13,10 @@
       --mint: #1D8A63; --mint-soft: #E3F5EE; --danger: #C9372C; --danger-soft: #FDECEB;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); padding: 32px 18px; line-height: 1.5; }
-    .wrap { max-width: 1120px; margin: 0 auto; }
+    body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); padding: 28px 18px; line-height: 1.5; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
     h1 { color: var(--brand); font-size: 1.7rem; margin-bottom: 4px; }
-    .sub { color: var(--muted); margin-bottom: 22px; font-size: 0.9rem; }
+    .sub { color: var(--muted); margin-bottom: 18px; font-size: 0.9rem; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 22px; margin-bottom: 18px; }
     .card h2 { color: var(--brand); font-size: 1.1rem; margin-bottom: 14px; }
     input, select, textarea { width: 100%; padding: 10px 12px; margin-bottom: 10px; border-radius: 8px; border: 1px solid var(--border); font-family: inherit; font-size: 0.9rem; background: var(--bg); }
@@ -25,22 +25,46 @@
     button.accent { background: var(--accent); color: #1F1300; }
     button.danger { background: var(--danger-soft); color: var(--danger); border: 1px solid #F3B6B1; }
     button.danger:hover { background: #FAD5D3; }
-    button.small { padding: 6px 10px; font-size: 0.76rem; }
     button.ghost { background: #fff; color: var(--brand); border: 1px solid var(--border); }
+    button.small { padding: 6px 10px; font-size: 0.76rem; }
     .error { color: #B42318; font-size: 0.85rem; margin-top: 6px; }
     .hidden { display: none !important; }
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
-    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
-    .stat .num { font-size: 1.7rem; font-weight: 800; color: var(--brand); }
-    .stat .label { color: var(--muted); font-size: 0.8rem; }
-    .admin-tabs { display: flex; gap: 8px; border-bottom: 2px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
+
+    /* LIVE INDICATOR */
+    .live-dot { display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--mint); font-weight: 700; }
+    .live-dot::before { content:''; width:8px; height:8px; background: var(--mint); border-radius:50%; animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0% { opacity:1; } 50% { opacity:0.35; } 100% { opacity:1; } }
+    .last-updated { font-size: 0.76rem; color: var(--muted); }
+
+    .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 18px; }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .stat .num { font-size: 1.5rem; font-weight: 800; color: var(--brand); line-height: 1.1; }
+    .stat .label { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 4px; }
+    .stat.pending .num { color: #9A6206; }
+    .stat.accepted .num { color: var(--mint); }
+    .stat.completed .num { color: #2952CC; }
+    .stat.declined .num { color: var(--danger); }
+
+    .alert-banner {
+      background: var(--accent-soft); border: 1px solid #F3D19E; color: #7A4E05;
+      border-radius: 12px; padding: 12px 16px; margin-bottom: 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      font-size: 0.9rem; font-weight: 600;
+    }
+    .alert-banner button { padding: 6px 12px; font-size: 0.8rem; }
+
+    .admin-tabs { display: flex; gap: 8px; border-bottom: 2px solid var(--border); margin-bottom: 18px; flex-wrap: wrap; }
     .admin-tab { padding: 10px 18px; font-weight: 700; font-size: 0.92rem; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; }
     .admin-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
-    .cat-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .cat-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
     .cat-chip { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); font-size: 0.82rem; font-weight: 600; cursor: pointer; color: var(--text); }
     .cat-chip.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+
+    .search-bar { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .search-bar input { flex: 1; min-width: 220px; margin-bottom: 0; }
+
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
     th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
     th { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; }
     .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
@@ -52,8 +76,9 @@
     .pill.blocked { background: var(--danger-soft); color: var(--danger); }
     .pill.type-client { background: #EEF2FF; color: #3730A3; }
     .pill.type-provider { background: var(--mint-soft); color: var(--mint); }
-    .header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+    .header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
     .empty { color: var(--muted); font-size: 0.88rem; padding: 12px 0; }
+
     .modal-overlay { position: fixed; inset: 0; background: rgba(10, 22, 18, 0.55); display: none; align-items: center; justify-content: center; z-index: 60; padding: 18px; }
     .modal-overlay.open { display: flex; }
     .modal { background: #fff; border: 1px solid var(--border); border-radius: 18px; padding: 26px; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto; }
@@ -70,7 +95,10 @@
     .pw-wrap { position: relative; margin-bottom: 10px; }
     .pw-wrap input { margin-bottom: 0; padding-right: 40px; }
     .pw-eye { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); cursor: pointer; user-select: none; font-size: 1rem; }
-    @media (max-width: 700px) { .stats { grid-template-columns: 1fr; } .docs-grid, .form-2col { grid-template-columns: 1fr; } }
+    .row-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+
+    @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 700px) { .docs-grid, .form-2col { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -78,9 +106,12 @@
     <div class="header-row">
       <div>
         <h1>Chitloom Services Admin</h1>
-        <p class="sub">Manage providers, clients, docs, blocks, and service dates</p>
+        <p class="sub">Real-time management of providers, clients, and bookings</p>
       </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <span class="live-dot" id="live-indicator">Live</span>
+        <span class="last-updated" id="last-updated">—</span>
+        <button class="ghost small" onclick="showDashboard()">Refresh</button>
         <button id="change-pw-btn" class="ghost small hidden" onclick="openChangePw()">Change Password</button>
         <button id="logout-btn" class="hidden" onclick="logout()">Log out</button>
       </div>
@@ -90,7 +121,7 @@
       <h2>Admin Login</h2>
       <input id="email" type="email" value="admin@chitloom.zm" placeholder="admin@chitloom.zm" />
       <div class="pw-wrap">
-        <input id="password" type="password" value="admin123" placeholder="Password" />
+        <input id="password" type="password" value="" placeholder="Password" />
         <span class="pw-eye" onclick="togglePw('password', this)">👁</span>
       </div>
       <button onclick="login()" style="width: 100%;">Sign in</button>
@@ -98,10 +129,22 @@
     </div>
 
     <div id="dashboard" class="hidden">
+      <!-- New booking / pending verification alerts -->
+      <div id="booking-alert" class="alert-banner hidden">
+        <span id="booking-alert-text">🔔 New activity</span>
+        <button class="accent" onclick="switchAdminTab('requests')">View requests</button>
+      </div>
+      <div id="unverified-alert" class="alert-banner hidden">
+        <span id="unverified-alert-text">⏳ Providers waiting for verification</span>
+        <button class="accent" onclick="switchAdminTab('providers')">Review providers</button>
+      </div>
+
       <div class="stats">
         <div class="stat"><div class="num" id="stat-users">0</div><div class="label">Total users</div></div>
-        <div class="stat"><div class="num" id="stat-providers">0</div><div class="label">Provider profiles</div></div>
-        <div class="stat"><div class="num" id="stat-requests">0</div><div class="label">Service requests</div></div>
+        <div class="stat"><div class="num" id="stat-providers">0</div><div class="label">Providers</div></div>
+        <div class="stat pending"><div class="num" id="stat-pending">0</div><div class="label">Pending requests</div></div>
+        <div class="stat accepted"><div class="num" id="stat-accepted">0</div><div class="label">Accepted</div></div>
+        <div class="stat completed"><div class="num" id="stat-completed">0</div><div class="label">Completed</div></div>
       </div>
 
       <div class="admin-tabs">
@@ -111,9 +154,13 @@
         <div class="admin-tab" id="atab-blocked" onclick="switchAdminTab('blocked')">🚫 Blocked <span id="blocked-count"></span></div>
       </div>
 
+      <!-- PROVIDERS -->
       <div id="view-providers">
         <div class="card">
           <h2>Service Providers by Category</h2>
+          <div class="search-bar">
+            <input id="prov-search" placeholder="Search by name, area, phone..." oninput="renderProviders()" />
+          </div>
           <div class="cat-filters" id="category-filters">
             <div class="cat-chip active" data-cat="All" onclick="setCategoryFilter('All')">All</div>
             <div class="cat-chip" data-cat="Plumbers" onclick="setCategoryFilter('Plumbers')">🔧 Plumbers</div>
@@ -123,16 +170,20 @@
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Name</th><th>Category</th><th>Area</th><th>Price</th><th>Docs</th><th>Status</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Name</th><th>Category</th><th>Area</th><th>Price</th><th>Rating</th><th>Response</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody id="provider-rows"></tbody>
             </table>
           </div>
         </div>
       </div>
 
+      <!-- CLIENTS -->
       <div id="view-clients" class="hidden">
         <div class="card">
-          <h2>Registered Clients (Customers)</h2>
+          <h2>Registered Clients</h2>
+          <div class="search-bar">
+            <input id="client-search" placeholder="Search by name, email, phone, location..." oninput="renderClients()" />
+          </div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Name</th><th>Phone</th><th>Location</th><th>Email</th><th>Requests</th><th>Status</th><th>Actions</th></tr></thead>
@@ -142,25 +193,37 @@
         </div>
       </div>
 
+      <!-- REQUESTS -->
       <div id="view-requests" class="hidden">
         <div class="card">
           <h2>All Service Requests</h2>
+          <div class="search-bar">
+            <input id="request-search" placeholder="Search by client, area, category, description..." oninput="renderRequests()" />
+            <select id="request-status-filter" onchange="renderRequests()" style="max-width:200px; margin-bottom:0;">
+              <option value="">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="accepted">Accepted</option>
+              <option value="completed">Completed</option>
+              <option value="declined">Declined</option>
+            </select>
+          </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Customer</th><th>Phone</th><th>Category</th><th>Area</th><th>Description</th><th>Preferred Date</th><th>Booked On</th><th>Status</th><th>Provider</th></tr></thead>
+              <thead><tr><th>Client</th><th>Phone</th><th>Category</th><th>Area</th><th>Description</th><th>Preferred</th><th>Booked</th><th>Status</th><th>Provider</th></tr></thead>
               <tbody id="request-rows"></tbody>
             </table>
           </div>
         </div>
       </div>
 
+      <!-- BLOCKED -->
       <div id="view-blocked" class="hidden">
         <div class="card">
           <h2>🚫 Blocked Clients & Providers</h2>
           <p style="color:var(--muted); font-size:0.86rem; margin-bottom:14px;">Everyone blocked on the platform is gathered here. Click <strong>Unblock</strong> to restore access.</p>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Type</th><th>Name</th><th>Contact / Area</th><th>Reason / Blocked status</th><th>Action</th></tr></thead>
+              <thead><tr><th>Type</th><th>Name</th><th>Contact / Area</th><th>Status</th><th>Action</th></tr></thead>
               <tbody id="blocked-rows"></tbody>
             </table>
           </div>
@@ -188,15 +251,9 @@
       <div class="modal-head"><h3>Change Admin Password</h3><button class="modal-close" onclick="document.getElementById('change-pw-modal').classList.remove('open')">✕</button></div>
       <div id="pw-error" class="error"></div>
       <label style="font-size:0.82rem; font-weight:600; color:var(--brand);">Current Password</label>
-      <div class="pw-wrap">
-        <input id="pw-current" type="password" />
-        <span class="pw-eye" onclick="togglePw('pw-current', this)">👁</span>
-      </div>
+      <div class="pw-wrap"><input id="pw-current" type="password" /><span class="pw-eye" onclick="togglePw('pw-current', this)">👁</span></div>
       <label style="font-size:0.82rem; font-weight:600; color:var(--brand);">New Password (min 6 characters)</label>
-      <div class="pw-wrap">
-        <input id="pw-new" type="password" />
-        <span class="pw-eye" onclick="togglePw('pw-new', this)">👁</span>
-      </div>
+      <div class="pw-wrap"><input id="pw-new" type="password" /><span class="pw-eye" onclick="togglePw('pw-new', this)">👁</span></div>
       <button onclick="submitChangePw()" style="width:100%;">Save New Password</button>
     </div>
   </div>
@@ -207,6 +264,9 @@
     let currentCategory = 'All';
     let editingProvider = null, editingClient = null;
     let modalNrcDoc = '', modalCertDoc = '';
+    let lastRequestIds = new Set();
+    let lastUnverifiedCount = 0;
+    let pollTimer = null;
 
     function togglePw(id, el) {
       const input = document.getElementById(id);
@@ -219,6 +279,26 @@
       const d = new Date(iso);
       if (isNaN(d)) return iso;
       return d.toLocaleString('en-GB', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', hour12:false });
+    }
+
+    function formatResponseTime(sec) {
+      if (sec === null || sec === undefined) return '—';
+      if (sec < 60) return `~${sec}s`;
+      if (sec < 3600) return `~${Math.round(sec / 60)} min`;
+      return `~${Math.round(sec / 3600)} hr`;
+    }
+
+    function avgResp(provider) {
+      if (!provider.responseTimes || !provider.responseTimes.length) return null;
+      return provider.responseTimes.reduce((a, b) => a + b, 0) / provider.responseTimes.length;
+    }
+
+    function waLink(phone) {
+      if (!phone) return '';
+      const digits = phone.replace(/\D/g, '');
+      if (digits.startsWith('0')) return 'https://wa.me/26' + digits;
+      if (digits.startsWith('260')) return 'https://wa.me/' + digits;
+      return 'https://wa.me/260' + digits;
     }
 
     async function login() {
@@ -241,6 +321,7 @@
       const token = localStorage.getItem(TOKEN_KEY);
       await fetch('/api/logout', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
       localStorage.removeItem(TOKEN_KEY);
+      if (pollTimer) clearInterval(pollTimer);
       location.reload();
     }
 
@@ -309,42 +390,94 @@
       const res = await fetch('/api/admin/overview', { headers: { 'Authorization': `Bearer ${token}` } });
       if (!res.ok) { localStorage.removeItem(TOKEN_KEY); return; }
       const d = await res.json();
+
       document.getElementById('login-box').classList.add('hidden');
       document.getElementById('dashboard').classList.remove('hidden');
       document.getElementById('logout-btn').classList.remove('hidden');
       document.getElementById('change-pw-btn').classList.remove('hidden');
+
       document.getElementById('stat-users').textContent = d.totalUsers;
       document.getElementById('stat-providers').textContent = d.totalProviders;
-      document.getElementById('stat-requests').textContent = d.totalRequests;
-      allProviders = d.providers; allUsers = d.users; allRequests = d.requests; allBlocked = d.blockedList || [];
+      document.getElementById('stat-pending').textContent = d.requests.filter(r => r.status === 'pending').length;
+      document.getElementById('stat-accepted').textContent = d.requests.filter(r => r.status === 'accepted').length;
+      document.getElementById('stat-completed').textContent = d.requests.filter(r => r.status === 'completed').length;
+
+      // Detect new bookings
+      const newIds = d.requests.map(r => r.id);
+      if (lastRequestIds.size > 0) {
+        const added = newIds.filter(id => !lastRequestIds.has(id)).length;
+        if (added > 0) {
+          document.getElementById('booking-alert-text').textContent = `🔔 ${added} new booking${added === 1 ? '' : 's'} arrived`;
+          document.getElementById('booking-alert').classList.remove('hidden');
+        }
+      }
+      lastRequestIds = new Set(newIds);
+
+      // Detect pending verification
+      const pendingCount = d.providers.filter(p => !p.verified && !p.blocked).length;
+      if (pendingCount > 0) {
+        document.getElementById('unverified-alert-text').textContent = `⏳ ${pendingCount} provider${pendingCount === 1 ? '' : 's'} waiting for verification`;
+        document.getElementById('unverified-alert').classList.remove('hidden');
+      } else {
+        document.getElementById('unverified-alert').classList.add('hidden');
+      }
+      lastUnverifiedCount = pendingCount;
+
+      allProviders = d.providers;
+      allUsers = d.users;
+      allRequests = d.requests;
+      allBlocked = d.blockedList || [];
       document.getElementById('blocked-count').textContent = allBlocked.length ? `(${allBlocked.length})` : '';
-      renderProviders(); renderClients(); renderRequests(); renderBlocked();
+
+      document.getElementById('last-updated').textContent = 'Updated ' + new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+
+      renderProviders();
+      renderClients();
+      renderRequests();
+      renderBlocked();
+
+      if (!pollTimer) {
+        pollTimer = setInterval(() => {
+          if (!document.hidden) showDashboard();
+        }, 5000);
+      }
     }
 
     function renderProviders() {
+      const q = (document.getElementById('prov-search').value || '').toLowerCase();
       const pRows = document.getElementById('provider-rows');
       pRows.innerHTML = '';
-      const filtered = currentCategory === 'All' ? allProviders : allProviders.filter(p => p.category === currentCategory);
-      if (!filtered.length) { pRows.innerHTML = `<tr><td colspan="7" class="empty">No providers in this category yet.</td></tr>`; return; }
+      let filtered = currentCategory === 'All' ? allProviders : allProviders.filter(p => p.category === currentCategory);
+      if (q) filtered = filtered.filter(p =>
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.area || '').toLowerCase().includes(q) ||
+        (p.phone || '').toLowerCase().includes(q)
+      );
+      if (!filtered.length) { pRows.innerHTML = `<tr><td colspan="8" class="empty">No providers match.</td></tr>`; return; }
+
       filtered.forEach(p => {
         const tr = document.createElement('tr');
-        const docsCount = (p.nrcDoc ? 1 : 0) + (p.certDoc ? 1 : 0);
+        const resp = formatResponseTime(avgResp(p));
+        const wa = waLink(p.phone);
         tr.innerHTML = `
           <td><strong>${p.name}</strong></td>
           <td>${p.category}</td>
           <td>${p.area}</td>
           <td>ZMW ${p.startingPrice}</td>
-          <td>${docsCount}/2 uploaded</td>
+          <td>⭐ ${p.rating || 5.0}</td>
+          <td>⚡ ${resp}</td>
           <td>
             <span class="pill ${p.verified ? 'verified' : 'pending'}">${p.verified ? 'Verified' : 'Pending'}</span>
             ${p.busy ? `<span class="pill pending">⏸ Busy</span>` : ''}
             ${p.blocked ? `<span class="pill blocked">Blocked</span>` : ''}
           </td>
-          <td style="display:flex; gap:5px; flex-wrap:wrap;">
-            <button class="small" onclick="openProviderModal(${p.id})">View / Edit</button>
-            <button class="small accent" onclick="toggleVerify(${p.id})">${p.verified ? 'Unverify' : 'Verify'}</button>
-            <button class="small danger" onclick="toggleBlockProvider(${p.id})">${p.blocked ? 'Unblock' : 'Block'}</button>
-            <button class="small danger" onclick="deleteProvider(${p.id})">Delete</button>
+          <td>
+            <div class="row-actions">
+              <button class="small" onclick="openProviderModal(${p.id})">View</button>
+              <button class="small accent" onclick="toggleVerify(${p.id})">${p.verified ? 'Unverify' : 'Verify'}</button>
+              <button class="small danger" onclick="toggleBlockProvider(${p.id})">${p.blocked ? 'Unblock' : 'Block'}</button>
+              ${wa ? `<a class="small ghost" href="${wa}" target="_blank" style="text-decoration:none; display:inline-block; padding:6px 10px; border-radius:8px; border:1px solid var(--border);">💬</a>` : ''}
+            </div>
           </td>
         `;
         pRows.appendChild(tr);
@@ -352,10 +485,17 @@
     }
 
     function renderClients() {
+      const q = (document.getElementById('client-search').value || '').toLowerCase();
       const rows = document.getElementById('client-rows');
       rows.innerHTML = '';
-      const customers = allUsers.filter(u => u.role === 'customer');
-      if (!customers.length) { rows.innerHTML = `<tr><td colspan="7" class="empty">No clients registered yet.</td></tr>`; return; }
+      let customers = allUsers.filter(u => u.role === 'customer');
+      if (q) customers = customers.filter(u =>
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.phone || '').toLowerCase().includes(q) ||
+        (u.location || '').toLowerCase().includes(q)
+      );
+      if (!customers.length) { rows.innerHTML = `<tr><td colspan="7" class="empty">No clients match.</td></tr>`; return; }
       customers.forEach(u => {
         const reqs = allRequests.filter(r => r.customerId === u.id);
         const tr = document.createElement('tr');
@@ -366,10 +506,12 @@
           <td>${u.email}</td>
           <td>${reqs.length}</td>
           <td><span class="pill ${u.blocked ? 'blocked' : 'verified'}">${u.blocked ? 'Blocked' : 'Active'}</span></td>
-          <td style="display:flex; gap:5px; flex-wrap:wrap;">
-            <button class="small" onclick="openClientModal(${u.id})">View / Edit</button>
-            <button class="small danger" onclick="toggleBlockClient(${u.id})">${u.blocked ? 'Unblock' : 'Block'}</button>
-            <button class="small danger" onclick="deleteClient(${u.id})">Delete</button>
+          <td>
+            <div class="row-actions">
+              <button class="small" onclick="openClientModal(${u.id})">View</button>
+              <button class="small danger" onclick="toggleBlockClient(${u.id})">${u.blocked ? 'Unblock' : 'Block'}</button>
+              ${u.phone ? `<a class="small ghost" href="tel:${u.phone}" style="text-decoration:none; display:inline-block; padding:6px 10px; border-radius:8px; border:1px solid var(--border);">📞</a>` : ''}
+            </div>
           </td>
         `;
         rows.appendChild(tr);
@@ -377,10 +519,20 @@
     }
 
     function renderRequests() {
+      const q = (document.getElementById('request-search').value || '').toLowerCase();
+      const statusFilter = document.getElementById('request-status-filter').value;
       const rRows = document.getElementById('request-rows');
       rRows.innerHTML = '';
-      if (!allRequests.length) { rRows.innerHTML = `<tr><td colspan="9" class="empty">No service requests yet.</td></tr>`; return; }
-      allRequests.forEach(r => {
+      let list = allRequests;
+      if (statusFilter) list = list.filter(r => r.status === statusFilter);
+      if (q) list = list.filter(r =>
+        (r.customerName || '').toLowerCase().includes(q) ||
+        (r.area || '').toLowerCase().includes(q) ||
+        (r.category || '').toLowerCase().includes(q) ||
+        (r.description || '').toLowerCase().includes(q)
+      );
+      if (!list.length) { rRows.innerHTML = `<tr><td colspan="9" class="empty">No requests match.</td></tr>`; return; }
+      list.forEach(r => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td>${r.customerName}</td>
@@ -400,7 +552,7 @@
     function renderBlocked() {
       const rows = document.getElementById('blocked-rows');
       rows.innerHTML = '';
-      if (!allBlocked.length) { rows.innerHTML = `<tr><td colspan="5" class="empty">No blocked accounts. Everyone is active!</td></tr>`; return; }
+      if (!allBlocked.length) { rows.innerHTML = `<tr><td colspan="5" class="empty">No blocked accounts.</td></tr>`; return; }
       allBlocked.forEach(b => {
         const tr = document.createElement('tr');
         const contact = b.type === 'client'
@@ -452,12 +604,12 @@
           <div class="doc-slot">
             <h4>🪪 NRC Copy</h4>
             <input type="file" id="nrc-file" accept="image/*" />
-            <div id="nrc-preview-wrap">${modalNrcDoc ? `<img id="nrc-preview" src="${modalNrcDoc}" class="doc-preview" />` : '<p style="font-size:0.76rem; color:var(--muted);">No NRC uploaded</p>'}</div>
+            <div id="nrc-preview-wrap">${modalNrcDoc ? `<img src="${modalNrcDoc}" class="doc-preview" />` : '<p style="font-size:0.76rem; color:var(--muted);">No NRC uploaded</p>'}</div>
           </div>
           <div class="doc-slot">
             <h4>📜 Certificate / Trade License</h4>
             <input type="file" id="cert-file" accept="image/*" />
-            <div id="cert-preview-wrap">${modalCertDoc ? `<img id="cert-preview" src="${modalCertDoc}" class="doc-preview" />` : '<p style="font-size:0.76rem; color:var(--muted);">No certificate uploaded</p>'}</div>
+            <div id="cert-preview-wrap">${modalCertDoc ? `<img src="${modalCertDoc}" class="doc-preview" />` : '<p style="font-size:0.76rem; color:var(--muted);">No certificate uploaded</p>'}</div>
           </div>
         </div>
 
