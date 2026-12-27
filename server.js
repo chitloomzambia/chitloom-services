@@ -5,12 +5,15 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
 const DB_FILE = path.join('/data', 'db.json');
+const UPLOAD_DIR = path.join('/data', 'uploads');
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
 const BREVO_API_KEY = process.env.BREVO_API_KEY || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 
-// ---------- BREVO EMAIL HELPERS ----------
+if (!fs.existsSync(UPLOAD_DIR)) { try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch {} }
+
+// ---------- BREVO EMAIL ----------
 async function sendBrevoEmail(toEmail, subject, html) {
   if (!BREVO_API_KEY || !toEmail) {
     console.log('[Email skipped] missing BREVO_API_KEY or recipient email');
@@ -32,8 +35,7 @@ async function sendBrevoEmail(toEmail, subject, html) {
       })
     });
     if (!res.ok) {
-      const errText = await res.text();
-      console.error('Brevo email failed:', res.status, errText);
+      console.error('Brevo email failed:', res.status, await res.text());
       return;
     }
     console.log('Email sent to', toEmail, '—', subject);
@@ -85,13 +87,15 @@ async function sendProviderNewJobEmail(providerUser, request, isDirect) {
   await sendBrevoEmail(providerUser.email, `📋 New ${request.category} job in ${request.area}`, html);
 }
 
-async function sendClientAcceptedEmail(customerUser, request, providerName) {
+async function sendClientAcceptedEmail(customerUser, request, providerName, providerPhone) {
   if (!customerUser || !customerUser.email) return;
+  const waLink = providerPhone ? `https://wa.me/26${providerPhone.replace(/\D/g, '')}` : '';
   const html = `
     <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#F8FAF8;border-radius:12px;">
       <h2 style="color:#1F4A38;margin-bottom:4px;">✅ Your booking was accepted!</h2>
       <p style="color:#5A7066;font-size:14px;margin-bottom:16px;">Hi ${customerUser.name}, good news — your ${request.category} request in ${request.area} has been accepted by <strong>${providerName}</strong>.</p>
       <p style="color:#5A7066;font-size:13px;">The provider will contact you on your registered phone number to coordinate the visit.</p>
+      ${waLink ? `<p style="margin-top:16px;"><a href="${waLink}" style="display:inline-block;background:#25D366;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:700;">💬 Message ${providerName} on WhatsApp</a></p>` : ''}
       <p><a href="https://chitloom-services-production.up.railway.app/dashboard" style="color:#1F4A38;font-weight:700;">View My Bookings</a></p>
     </div>
   `;
@@ -129,7 +133,7 @@ function hashPassword(pw) { return crypto.createHash('sha256').update(pw).digest
 function genToken() { return crypto.randomBytes(32).toString('hex'); }
 
 function readDb() {
-  if (!fs.existsSync('/data')) { try { fs.mkdirSync('/data'); } catch {} }
+  if (!fs.existsSync('/data')) { try { fs.mkdirSync('/data', { recursive: true }); } catch {} }
   if (!fs.existsSync(DB_FILE)) {
     const db = {
       users: [{
@@ -171,6 +175,7 @@ function readDb() {
     if (p.blocked === undefined) p.blocked = false;
     if (p.busy === undefined) p.busy = false;
     if (!p.rejectedRequestIds) p.rejectedRequestIds = [];
+    if (!p.responseTimes) p.responseTimes = [];
   });
   db.requests.forEach(r => {
     if (!r.rejectedBy) r.rejectedBy = [];
@@ -198,6 +203,12 @@ function providerStats(db, providerId) {
   return { avgRating: Math.round((sum / revs.length) * 10) / 10, reviewCount: revs.length };
 }
 
+function providerResponseTime(p) {
+  if (!p.responseTimes || !p.responseTimes.length) return null;
+  const avgSec = p.responseTimes.reduce((a, b) => a + b, 0) / p.responseTimes.length;
+  return avgSec;
+}
+
 function publicProvider(db, p) {
   const stats = providerStats(db, p.id);
   return {
@@ -207,7 +218,8 @@ function publicProvider(db, p) {
     workPhotos: Array.isArray(p.workPhotos) ? p.workPhotos : [],
     verified: !!p.verified, busy: !!p.busy,
     rating: stats.avgRating || p.rating || 5.0,
-    reviewCount: stats.reviewCount
+    reviewCount: stats.reviewCount,
+    avgResponseSec: providerResponseTime(p)
   };
 }
 
@@ -216,16 +228,44 @@ function scrubRequestForProvider(r, userId) {
   return { ...r, customerPhone: isMine ? r.customerPhone : 'Hidden until you accept' };
 }
 
+function saveDataUrlImage(dataUrl, prefix) {
+  try {
+    const match = /^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i.exec(dataUrl);
+    if (!match) return null;
+    const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
+    const buf = Buffer.from(match[2], 'base64');
+    const fname = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const fpath = path.join(UPLOAD_DIR, fname);
+    fs.writeFileSync(fpath, buf);
+    return `/uploads/${fname}`;
+  } catch (err) {
+    console.error('Image save error:', err.message);
+    return null;
+  }
+}
+
 const MIME_TYPES = {
   '.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript',
   '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon'
+  '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp'
 };
 
 const server = http.createServer((req, res) => {
   const urlPath = req.url.split('?')[0];
   const urlObj = new URL(req.url, 'http://localhost');
   const query = urlObj.searchParams;
+
+  // ============ SERVE UPLOADED IMAGES ============
+  if (urlPath.startsWith('/uploads/')) {
+    const fname = path.basename(urlPath.slice('/uploads/'.length));
+    const fpath = path.join(UPLOAD_DIR, fname);
+    if (fs.existsSync(fpath) && fs.statSync(fpath).isFile()) {
+      const ext = path.extname(fpath).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'public, max-age=86400' });
+      return fs.createReadStream(fpath).pipe(res);
+    }
+    res.writeHead(404); return res.end('Image not found');
+  }
 
   // ============ AUTH ============
   if (urlPath === '/api/signup' && req.method === 'POST') {
@@ -355,30 +395,22 @@ const server = http.createServer((req, res) => {
         if (reqObj.customerId !== user.id) return sendJson(res, 403, { error: 'Not your request' });
         if (reqObj.status !== 'completed') return sendJson(res, 400, { error: 'Only completed jobs can be reviewed' });
         if (!reqObj.acceptedBy) return sendJson(res, 400, { error: 'No provider to review' });
-
         const provider = dbNow.providers.find(p => p.userId === reqObj.acceptedBy);
         if (!provider) return sendJson(res, 404, { error: 'Provider not found' });
         if (dbNow.reviews.find(r => r.requestId === reqObj.id)) return sendJson(res, 400, { error: 'You already reviewed this job' });
 
         const r = Math.max(1, Math.min(5, Number(rating) || 5));
         const review = {
-          id: Date.now(),
-          requestId: reqObj.id,
-          providerId: provider.id,
-          providerName: provider.name,
-          customerId: user.id,
-          customerName: user.name,
-          rating: r,
-          comment: (comment || '').trim(),
+          id: Date.now(), requestId: reqObj.id,
+          providerId: provider.id, providerName: provider.name,
+          customerId: user.id, customerName: user.name,
+          rating: r, comment: (comment || '').trim(),
           createdAt: new Date().toISOString()
         };
         dbNow.reviews.unshift(review);
-        writeDb(dbNow);
-
         const stats = providerStats(dbNow, provider.id);
         provider.rating = stats.avgRating || 5.0;
         writeDb(dbNow);
-
         sendJson(res, 201, review);
       } catch { sendJson(res, 400, { error: 'Invalid data' }); }
     });
@@ -388,8 +420,7 @@ const server = http.createServer((req, res) => {
   if (urlPath.startsWith('/api/reviews/provider/') && req.method === 'GET') {
     const id = Number(urlPath.split('/')[4]);
     const db = readDb();
-    const revs = db.reviews.filter(r => r.providerId === id);
-    sendJson(res, 200, revs);
+    sendJson(res, 200, db.reviews.filter(r => r.providerId === id));
     return;
   }
 
@@ -400,7 +431,6 @@ const server = http.createServer((req, res) => {
     const isAdmin = user && user.role === 'admin';
     let list = db.providers.filter(p => !p.blocked && (p.verified || isAdmin));
 
-    // Filters: ?category=&area=
     const category = (query.get('category') || '').trim();
     const area = (query.get('area') || '').trim().toLowerCase();
     if (category) list = list.filter(p => p.category === category);
@@ -435,19 +465,33 @@ const server = http.createServer((req, res) => {
     req.on('data', c => body += c);
     req.on('end', () => {
       try {
-        const { category, area, startingPrice, phone, bio, profilePic, workPhotos, busy } = JSON.parse(body);
+        const data = JSON.parse(body);
+        const { category, area, startingPrice, phone, bio, busy } = data;
         if (!category || !area) return sendJson(res, 400, { error: 'Category and area required' });
         const dbNow = readDb();
         let profile = dbNow.providers.find(p => p.userId === user.id);
-        const photos = Array.isArray(workPhotos) ? workPhotos.slice(0, 5) : [];
+
+        // Convert any data URLs to files; keep existing /uploads/ paths
+        const toFile = (v, prefix) => {
+          if (!v) return '';
+          if (v.startsWith('/uploads/')) return v;
+          if (v.startsWith('data:image')) return saveDataUrlImage(v, prefix) || '';
+          return v;
+        };
+        const newPic = data.profilePic !== undefined
+          ? toFile(data.profilePic, 'profile')
+          : (profile ? profile.profilePic : '');
+        const newPhotos = Array.isArray(data.workPhotos)
+          ? data.workPhotos.slice(0, 5).map((v, i) => toFile(v, `work${i}`)).filter(Boolean)
+          : (profile ? profile.workPhotos : []);
+
         if (profile) {
           if (profile.blocked) return sendJson(res, 403, { error: 'Profile is blocked' });
           Object.assign(profile, {
             category, area,
             startingPrice: Number(startingPrice) || 0,
             phone: phone || '', bio: bio || '',
-            profilePic: profilePic !== undefined ? profilePic : profile.profilePic,
-            workPhotos: workPhotos !== undefined ? photos : profile.workPhotos
+            profilePic: newPic, workPhotos: newPhotos
           });
           if (busy !== undefined) profile.busy = !!busy;
         } else {
@@ -455,16 +499,19 @@ const server = http.createServer((req, res) => {
             id: Date.now(), userId: user.id, name: user.name,
             category, area, startingPrice: Number(startingPrice) || 0,
             phone: phone || '', bio: bio || '',
-            profilePic: profilePic || '', workPhotos: photos,
+            profilePic: newPic, workPhotos: newPhotos,
             nrcDoc: '', certDoc: '', verified: false, blocked: false,
-            busy: !!busy, rejectedRequestIds: [], rating: 5.0,
+            busy: !!busy, rejectedRequestIds: [], responseTimes: [], rating: 5.0,
             createdAt: new Date().toISOString()
           };
           dbNow.providers.push(profile);
         }
         writeDb(dbNow);
         sendJson(res, 200, profile);
-      } catch { sendJson(res, 400, { error: 'Invalid data' }); }
+      } catch (err) {
+        console.error(err);
+        sendJson(res, 400, { error: 'Invalid data' });
+      }
     });
     return;
   }
@@ -575,6 +622,14 @@ const server = http.createServer((req, res) => {
     if (!reqObj.rejectedBy) reqObj.rejectedBy = [];
     if (!reqObj.rejectedBy.includes(profile.id)) reqObj.rejectedBy.push(profile.id);
 
+    // Record response time (seconds since booking)
+    if (reqObj.createdAt) {
+      const sec = Math.max(0, Math.round((Date.now() - new Date(reqObj.createdAt).getTime()) / 1000));
+      if (!profile.responseTimes) profile.responseTimes = [];
+      profile.responseTimes.push(sec);
+      if (profile.responseTimes.length > 50) profile.responseTimes.shift();
+    }
+
     if (reqObj.directProviderId === profile.id && reqObj.status === 'pending') {
       reqObj.status = 'declined';
       reqObj.declinedBy = profile.name;
@@ -599,11 +654,21 @@ const server = http.createServer((req, res) => {
     if (!reqObj) return sendJson(res, 404, { error: 'Request not found' });
     if (reqObj.status !== 'pending') return sendJson(res, 400, { error: 'Request already taken or declined' });
     if (reqObj.directProviderId && reqObj.directProviderId !== profile.id) return sendJson(res, 403, { error: 'This job was booked directly for another provider' });
+
     reqObj.status = 'accepted'; reqObj.acceptedBy = user.id; reqObj.acceptedProviderName = profile.name;
+
+    // Record response time
+    if (reqObj.createdAt) {
+      const sec = Math.max(0, Math.round((Date.now() - new Date(reqObj.createdAt).getTime()) / 1000));
+      if (!profile.responseTimes) profile.responseTimes = [];
+      profile.responseTimes.push(sec);
+      if (profile.responseTimes.length > 50) profile.responseTimes.shift();
+    }
+
     writeDb(db);
 
     const customerUser = db.users.find(u => u.id === reqObj.customerId);
-    sendClientAcceptedEmail(customerUser, reqObj, profile.name);
+    sendClientAcceptedEmail(customerUser, reqObj, profile.name, profile.phone);
 
     sendJson(res, 200, reqObj);
     return;
@@ -671,11 +736,19 @@ const server = http.createServer((req, res) => {
         if (data.startingPrice !== undefined) p.startingPrice = Number(data.startingPrice) || 0;
         if (data.phone !== undefined) p.phone = data.phone;
         if (data.bio !== undefined) p.bio = data.bio;
-        if (data.profilePic !== undefined) p.profilePic = data.profilePic;
-        if (data.workPhotos !== undefined) p.workPhotos = data.workPhotos.slice(0, 5);
-        if (data.nrcDoc !== undefined) p.nrcDoc = data.nrcDoc;
-        if (data.certDoc !== undefined) p.certDoc = data.certDoc;
+
+        const toFile = (v, prefix) => {
+          if (!v) return '';
+          if (v.startsWith('/uploads/')) return v;
+          if (v.startsWith('data:image')) return saveDataUrlImage(v, prefix) || '';
+          return v;
+        };
+        if (data.profilePic !== undefined) p.profilePic = toFile(data.profilePic, 'profile');
+        if (data.workPhotos !== undefined) p.workPhotos = data.workPhotos.slice(0, 5).map((v, i) => toFile(v, `work${i}`)).filter(Boolean);
+        if (data.nrcDoc !== undefined) p.nrcDoc = toFile(data.nrcDoc, 'nrc');
+        if (data.certDoc !== undefined) p.certDoc = toFile(data.certDoc, 'cert');
         if (data.verified !== undefined) p.verified = !!data.verified;
+
         writeDb(dbNow);
         sendJson(res, 200, p);
       } catch { sendJson(res, 400, { error: 'Invalid data' }); }
