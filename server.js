@@ -121,7 +121,7 @@ async function sendClientCompletedEmail(customerUser, request) {
     <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#F8FAF8;border-radius:12px;">
       <h2 style="color:#1F4A38;margin-bottom:4px;">🎉 Job completed</h2>
       <p style="color:#5A7066;font-size:14px;margin-bottom:16px;">Hi ${customerUser.name}, your ${request.category} request in ${request.area} has been marked <strong>completed</strong>.</p>
-      <p style="color:#5A7066;font-size:14px;">Please log in and <strong>leave a quick review</strong> for the provider — it helps other clients choose better.</p>
+      <p style="color:#5A7066;font-size:14px;">Please log in and <strong>leave a quick review</strong> for the provider.</p>
       <p style="margin-top:16px;"><a href="https://chitloom-services-production.up.railway.app/dashboard" style="color:#1F4A38;font-weight:700;">Leave a Review</a></p>
     </div>
   `;
@@ -205,8 +205,7 @@ function providerStats(db, providerId) {
 
 function providerResponseTime(p) {
   if (!p.responseTimes || !p.responseTimes.length) return null;
-  const avgSec = p.responseTimes.reduce((a, b) => a + b, 0) / p.responseTimes.length;
-  return avgSec;
+  return p.responseTimes.reduce((a, b) => a + b, 0) / p.responseTimes.length;
 }
 
 function publicProvider(db, p) {
@@ -255,7 +254,7 @@ const server = http.createServer((req, res) => {
   const urlObj = new URL(req.url, 'http://localhost');
   const query = urlObj.searchParams;
 
-  // ============ SERVE UPLOADED IMAGES ============
+  // Serve uploaded images
   if (urlPath.startsWith('/uploads/')) {
     const fname = path.basename(urlPath.slice('/uploads/'.length));
     const fpath = path.join(UPLOAD_DIR, fname);
@@ -430,12 +429,10 @@ const server = http.createServer((req, res) => {
     const user = getSessionUser(req, db);
     const isAdmin = user && user.role === 'admin';
     let list = db.providers.filter(p => !p.blocked && (p.verified || isAdmin));
-
     const category = (query.get('category') || '').trim();
     const area = (query.get('area') || '').trim().toLowerCase();
     if (category) list = list.filter(p => p.category === category);
     if (area) list = list.filter(p => (p.area || '').toLowerCase().includes(area));
-
     sendJson(res, 200, list.map(p => publicProvider(db, p)));
     return;
   }
@@ -470,29 +467,19 @@ const server = http.createServer((req, res) => {
         if (!category || !area) return sendJson(res, 400, { error: 'Category and area required' });
         const dbNow = readDb();
         let profile = dbNow.providers.find(p => p.userId === user.id);
-
-        // Convert any data URLs to files; keep existing /uploads/ paths
         const toFile = (v, prefix) => {
           if (!v) return '';
           if (v.startsWith('/uploads/')) return v;
           if (v.startsWith('data:image')) return saveDataUrlImage(v, prefix) || '';
           return v;
         };
-        const newPic = data.profilePic !== undefined
-          ? toFile(data.profilePic, 'profile')
-          : (profile ? profile.profilePic : '');
+        const newPic = data.profilePic !== undefined ? toFile(data.profilePic, 'profile') : (profile ? profile.profilePic : '');
         const newPhotos = Array.isArray(data.workPhotos)
           ? data.workPhotos.slice(0, 5).map((v, i) => toFile(v, `work${i}`)).filter(Boolean)
           : (profile ? profile.workPhotos : []);
-
         if (profile) {
           if (profile.blocked) return sendJson(res, 403, { error: 'Profile is blocked' });
-          Object.assign(profile, {
-            category, area,
-            startingPrice: Number(startingPrice) || 0,
-            phone: phone || '', bio: bio || '',
-            profilePic: newPic, workPhotos: newPhotos
-          });
+          Object.assign(profile, { category, area, startingPrice: Number(startingPrice) || 0, phone: phone || '', bio: bio || '', profilePic: newPic, workPhotos: newPhotos });
           if (busy !== undefined) profile.busy = !!busy;
         } else {
           profile = {
@@ -508,10 +495,7 @@ const server = http.createServer((req, res) => {
         }
         writeDb(dbNow);
         sendJson(res, 200, profile);
-      } catch (err) {
-        console.error(err);
-        sendJson(res, 400, { error: 'Invalid data' });
-      }
+      } catch (err) { console.error(err); sendJson(res, 400, { error: 'Invalid data' }); }
     });
     return;
   }
@@ -596,12 +580,10 @@ const server = http.createServer((req, res) => {
             sendProviderNewJobEmail(providerUser, request, true);
           }
         } else {
-          dbNow.providers
-            .filter(p => p.verified && !p.blocked && p.category === category)
-            .forEach(p => {
-              const providerUser = dbNow.users.find(u => u.id === p.userId);
-              sendProviderNewJobEmail(providerUser, request, false);
-            });
+          dbNow.providers.filter(p => p.verified && !p.blocked && p.category === category).forEach(p => {
+            const providerUser = dbNow.users.find(u => u.id === p.userId);
+            sendProviderNewJobEmail(providerUser, request, false);
+          });
         }
 
         sendJson(res, 201, request);
@@ -622,7 +604,6 @@ const server = http.createServer((req, res) => {
     if (!reqObj.rejectedBy) reqObj.rejectedBy = [];
     if (!reqObj.rejectedBy.includes(profile.id)) reqObj.rejectedBy.push(profile.id);
 
-    // Record response time (seconds since booking)
     if (reqObj.createdAt) {
       const sec = Math.max(0, Math.round((Date.now() - new Date(reqObj.createdAt).getTime()) / 1000));
       if (!profile.responseTimes) profile.responseTimes = [];
@@ -655,9 +636,11 @@ const server = http.createServer((req, res) => {
     if (reqObj.status !== 'pending') return sendJson(res, 400, { error: 'Request already taken or declined' });
     if (reqObj.directProviderId && reqObj.directProviderId !== profile.id) return sendJson(res, 403, { error: 'This job was booked directly for another provider' });
 
-    reqObj.status = 'accepted'; reqObj.acceptedBy = user.id; reqObj.acceptedProviderName = profile.name;
+    reqObj.status = 'accepted';
+    reqObj.acceptedBy = user.id;
+    reqObj.acceptedProviderName = profile.name;
+    reqObj.acceptedProviderPhone = profile.phone || '';
 
-    // Record response time
     if (reqObj.createdAt) {
       const sec = Math.max(0, Math.round((Date.now() - new Date(reqObj.createdAt).getTime()) / 1000));
       if (!profile.responseTimes) profile.responseTimes = [];
@@ -666,10 +649,8 @@ const server = http.createServer((req, res) => {
     }
 
     writeDb(db);
-
     const customerUser = db.users.find(u => u.id === reqObj.customerId);
     sendClientAcceptedEmail(customerUser, reqObj, profile.name, profile.phone);
-
     sendJson(res, 200, reqObj);
     return;
   }
@@ -684,10 +665,8 @@ const server = http.createServer((req, res) => {
     if (user.role !== 'admin' && reqObj.customerId !== user.id && reqObj.acceptedBy !== user.id) return sendJson(res, 403, { error: 'Not allowed' });
     reqObj.status = 'completed';
     writeDb(db);
-
     const customerUser = db.users.find(u => u.id === reqObj.customerId);
     sendClientCompletedEmail(customerUser, reqObj);
-
     sendJson(res, 200, reqObj);
     return;
   }
@@ -713,6 +692,64 @@ const server = http.createServer((req, res) => {
       totalProviders: db.providers.length,
       totalRequests: db.requests.length,
       users, providers: db.providers, requests: db.requests, blockedList
+    });
+    return;
+  }
+
+  // ADMIN: unassign / reopen a booking
+  if (urlPath.startsWith('/api/admin/requests/') && urlPath.endsWith('/unassign') && req.method === 'POST') {
+    const id = Number(urlPath.split('/')[4]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
+    const reqObj = db.requests.find(r => r.id === id);
+    if (!reqObj) return sendJson(res, 404, { error: 'Request not found' });
+
+    reqObj.status = 'pending';
+    reqObj.acceptedBy = null;
+    reqObj.acceptedProviderName = null;
+    reqObj.acceptedProviderPhone = null;
+    reqObj.directProviderId = null;
+    reqObj.directProviderName = null;
+    reqObj.rejectedBy = []; // let everyone see it again
+
+    writeDb(db);
+    sendJson(res, 200, reqObj);
+    return;
+  }
+
+  // ADMIN: assign a specific provider
+  if (urlPath.startsWith('/api/admin/requests/') && urlPath.endsWith('/assign') && req.method === 'POST') {
+    const id = Number(urlPath.split('/')[4]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
+    let body = '';
+    req.on('data', c => body += c);
+    req.on('end', () => {
+      try {
+        const { providerId } = JSON.parse(body);
+        const dbNow = readDb();
+        const reqObj = dbNow.requests.find(r => r.id === id);
+        if (!reqObj) return sendJson(res, 404, { error: 'Request not found' });
+        const p = dbNow.providers.find(x => x.id === Number(providerId));
+        if (!p) return sendJson(res, 404, { error: 'Provider not found' });
+        if (!p.verified || p.blocked) return sendJson(res, 400, { error: 'Provider must be verified and active' });
+
+        reqObj.status = 'accepted';
+        reqObj.acceptedBy = p.userId;
+        reqObj.acceptedProviderName = p.name;
+        reqObj.acceptedProviderPhone = p.phone || '';
+        reqObj.directProviderId = null;
+        reqObj.directProviderName = null;
+        reqObj.rejectedBy = [];
+        writeDb(dbNow);
+
+        const customerUser = dbNow.users.find(u => u.id === reqObj.customerId);
+        sendClientAcceptedEmail(customerUser, reqObj, p.name, p.phone);
+
+        sendJson(res, 200, reqObj);
+      } catch { sendJson(res, 400, { error: 'Invalid data' }); }
     });
     return;
   }

@@ -30,7 +30,6 @@
     .error { color: #B42318; font-size: 0.85rem; margin-top: 6px; }
     .hidden { display: none !important; }
 
-    /* LIVE INDICATOR */
     .live-dot { display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--mint); font-weight: 700; }
     .live-dot::before { content:''; width:8px; height:8px; background: var(--mint); border-radius:50%; animation: pulse 1.4s infinite; }
     @keyframes pulse { 0% { opacity:1; } 50% { opacity:0.35; } 100% { opacity:1; } }
@@ -43,7 +42,6 @@
     .stat.pending .num { color: #9A6206; }
     .stat.accepted .num { color: var(--mint); }
     .stat.completed .num { color: #2952CC; }
-    .stat.declined .num { color: var(--danger); }
 
     .alert-banner {
       background: var(--accent-soft); border: 1px solid #F3D19E; color: #7A4E05;
@@ -96,6 +94,7 @@
     .pw-wrap input { margin-bottom: 0; padding-right: 40px; }
     .pw-eye { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); cursor: pointer; user-select: none; font-size: 1rem; }
     .row-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+    .assign-select { padding: 6px 8px; font-size: 0.78rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); max-width: 160px; }
 
     @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, 1fr); } }
     @media (max-width: 700px) { .docs-grid, .form-2col { grid-template-columns: 1fr; } }
@@ -129,7 +128,6 @@
     </div>
 
     <div id="dashboard" class="hidden">
-      <!-- New booking / pending verification alerts -->
       <div id="booking-alert" class="alert-banner hidden">
         <span id="booking-alert-text">🔔 New activity</span>
         <button class="accent" onclick="switchAdminTab('requests')">View requests</button>
@@ -209,7 +207,7 @@
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Client</th><th>Phone</th><th>Category</th><th>Area</th><th>Description</th><th>Preferred</th><th>Booked</th><th>Status</th><th>Provider</th></tr></thead>
+              <thead><tr><th>Client</th><th>Phone</th><th>Category</th><th>Area</th><th>Description</th><th>Preferred</th><th>Status</th><th>Assigned Provider</th><th>Actions</th></tr></thead>
               <tbody id="request-rows"></tbody>
             </table>
           </div>
@@ -265,8 +263,8 @@
     let editingProvider = null, editingClient = null;
     let modalNrcDoc = '', modalCertDoc = '';
     let lastRequestIds = new Set();
-    let lastUnverifiedCount = 0;
     let pollTimer = null;
+    let soundEnabled = true;
 
     function togglePw(id, el) {
       const input = document.getElementById(id);
@@ -299,6 +297,22 @@
       if (digits.startsWith('0')) return 'https://wa.me/26' + digits;
       if (digits.startsWith('260')) return 'https://wa.me/' + digits;
       return 'https://wa.me/260' + digits;
+    }
+
+    // Simple beep using Web Audio API — no audio file required
+    function playBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.value = 0.15;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.35);
+      } catch (e) { /* ignore */ }
     }
 
     async function login() {
@@ -354,6 +368,10 @@
         document.getElementById('atab-' + t).classList.toggle('active', t === tab);
         document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
       });
+      // Stop sound when opening Requests tab
+      if (tab === 'requests') {
+        document.getElementById('booking-alert').classList.add('hidden');
+      }
     }
 
     function setCategoryFilter(cat) {
@@ -402,18 +420,20 @@
       document.getElementById('stat-accepted').textContent = d.requests.filter(r => r.status === 'accepted').length;
       document.getElementById('stat-completed').textContent = d.requests.filter(r => r.status === 'completed').length;
 
-      // Detect new bookings
       const newIds = d.requests.map(r => r.id);
       if (lastRequestIds.size > 0) {
         const added = newIds.filter(id => !lastRequestIds.has(id)).length;
         if (added > 0) {
           document.getElementById('booking-alert-text').textContent = `🔔 ${added} new booking${added === 1 ? '' : 's'} arrived`;
           document.getElementById('booking-alert').classList.remove('hidden');
+          if (soundEnabled && !document.getElementById('view-requests').classList.contains('hidden') === false) {
+            // Only play beep if user is NOT on the requests tab
+            if (document.getElementById('view-requests').classList.contains('hidden')) playBeep();
+          }
         }
       }
       lastRequestIds = new Set(newIds);
 
-      // Detect pending verification
       const pendingCount = d.providers.filter(p => !p.verified && !p.blocked).length;
       if (pendingCount > 0) {
         document.getElementById('unverified-alert-text').textContent = `⏳ ${pendingCount} provider${pendingCount === 1 ? '' : 's'} waiting for verification`;
@@ -421,7 +441,6 @@
       } else {
         document.getElementById('unverified-alert').classList.add('hidden');
       }
-      lastUnverifiedCount = pendingCount;
 
       allProviders = d.providers;
       allUsers = d.users;
@@ -532,8 +551,17 @@
         (r.description || '').toLowerCase().includes(q)
       );
       if (!list.length) { rRows.innerHTML = `<tr><td colspan="9" class="empty">No requests match.</td></tr>`; return; }
+
       list.forEach(r => {
         const tr = document.createElement('tr');
+        const canReopen = r.status === 'accepted';
+        const canAssign = r.status === 'pending' || r.status === 'accepted' || r.status === 'declined';
+        const eligibleProviders = allProviders.filter(p => p.verified && !p.blocked && p.category === r.category);
+
+        const providerOptions = eligibleProviders.map(p =>
+          `<option value="${p.id}" ${r.acceptedBy === p.userId ? 'selected' : ''}>${p.name}</option>`
+        ).join('');
+
         tr.innerHTML = `
           <td>${r.customerName}</td>
           <td>${r.customerPhone || '—'}</td>
@@ -541,12 +569,44 @@
           <td>${r.area}</td>
           <td>${r.description}</td>
           <td>${formatDateTime(r.preferredDate)}</td>
-          <td>${formatDateTime(r.createdAt)}</td>
           <td><span class="pill ${r.status === 'declined' ? 'declined' : r.status}">${r.status}</span></td>
           <td>${r.acceptedProviderName || (r.directProviderName ? 'Direct: ' + r.directProviderName : '—')}</td>
+          <td>
+            <div class="row-actions">
+              ${canReopen ? `<button class="small danger" onclick="unassignProvider(${r.id})">Remove provider</button>` : ''}
+              ${canAssign ? `
+                <select class="assign-select" id="assign-${r.id}">${providerOptions || '<option value="">No providers</option>'}</select>
+                <button class="small accent" onclick="assignProvider(${r.id})">Assign</button>
+              ` : ''}
+            </div>
+          </td>
         `;
         rRows.appendChild(tr);
       });
+    }
+
+    async function unassignProvider(requestId) {
+      if (!confirm('Remove the provider from this booking? It becomes open again for all providers.')) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      const res = await fetch(`/api/admin/requests/${requestId}/unassign`, {
+        method: 'POST', headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) showDashboard();
+      else alert('Could not remove provider');
+    }
+
+    async function assignProvider(requestId) {
+      const sel = document.getElementById('assign-' + requestId);
+      const providerId = sel.value;
+      if (!providerId) { alert('Choose a provider first'); return; }
+      const token = localStorage.getItem(TOKEN_KEY);
+      const res = await fetch(`/api/admin/requests/${requestId}/assign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ providerId })
+      });
+      if (res.ok) showDashboard();
+      else { const err = await res.json(); alert(err.error || 'Could not assign provider'); }
     }
 
     function renderBlocked() {
@@ -666,12 +726,6 @@
       showDashboard();
     }
     async function toggleBlockProviderFromModal() { if (!editingProvider) return; await toggleBlockProvider(editingProvider.id); closeModal(); }
-    async function deleteProvider(id) {
-      if (!confirm('Delete this provider permanently?')) return;
-      const token = localStorage.getItem(TOKEN_KEY);
-      await fetch(`/api/admin/providers/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
-      showDashboard();
-    }
 
     function openClientModal(id) {
       const u = allUsers.find(x => x.id === id);
