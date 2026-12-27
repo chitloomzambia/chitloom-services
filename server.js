@@ -117,11 +117,11 @@ async function sendClientCompletedEmail(customerUser, request) {
     <div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#F8FAF8;border-radius:12px;">
       <h2 style="color:#1F4A38;margin-bottom:4px;">🎉 Job completed</h2>
       <p style="color:#5A7066;font-size:14px;margin-bottom:16px;">Hi ${customerUser.name}, your ${request.category} request in ${request.area} has been marked <strong>completed</strong>.</p>
-      <p style="color:#5A7066;font-size:14px;">Please log in and leave a review for the provider.</p>
-      <p style="margin-top:16px;"><a href="https://chitloom-services-production.up.railway.app/dashboard" style="color:#1F4A38;font-weight:700;">Open Dashboard</a></p>
+      <p style="color:#5A7066;font-size:14px;">Please log in and <strong>leave a quick review</strong> for the provider — it helps other clients choose better.</p>
+      <p style="margin-top:16px;"><a href="https://chitloom-services-production.up.railway.app/dashboard" style="color:#1F4A38;font-weight:700;">Leave a Review</a></p>
     </div>
   `;
-  await sendBrevoEmail(customerUser.email, `✅ Job completed: ${request.category} in ${request.area}`, html);
+  await sendBrevoEmail(customerUser.email, `✅ Job completed: ${request.category} in ${request.area} — leave a review`, html);
 }
 
 // ---------- UTILS ----------
@@ -224,6 +224,8 @@ const MIME_TYPES = {
 
 const server = http.createServer((req, res) => {
   const urlPath = req.url.split('?')[0];
+  const urlObj = new URL(req.url, 'http://localhost');
+  const query = urlObj.searchParams;
 
   // ============ AUTH ============
   if (urlPath === '/api/signup' && req.method === 'POST') {
@@ -338,7 +340,6 @@ const server = http.createServer((req, res) => {
   }
 
   // ============ REVIEWS ============
-  // Client submits a review for a completed request (once per request)
   if (urlPath === '/api/reviews' && req.method === 'POST') {
     const db = readDb();
     const user = getSessionUser(req, db);
@@ -357,10 +358,7 @@ const server = http.createServer((req, res) => {
 
         const provider = dbNow.providers.find(p => p.userId === reqObj.acceptedBy);
         if (!provider) return sendJson(res, 404, { error: 'Provider not found' });
-
-        if (dbNow.reviews.find(r => r.requestId === reqObj.id)) {
-          return sendJson(res, 400, { error: 'You already reviewed this job' });
-        }
+        if (dbNow.reviews.find(r => r.requestId === reqObj.id)) return sendJson(res, 400, { error: 'You already reviewed this job' });
 
         const r = Math.max(1, Math.min(5, Number(rating) || 5));
         const review = {
@@ -377,7 +375,6 @@ const server = http.createServer((req, res) => {
         dbNow.reviews.unshift(review);
         writeDb(dbNow);
 
-        // Update cached rating on provider
         const stats = providerStats(dbNow, provider.id);
         provider.rating = stats.avgRating || 5.0;
         writeDb(dbNow);
@@ -388,7 +385,6 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Public reviews for a provider
   if (urlPath.startsWith('/api/reviews/provider/') && req.method === 'GET') {
     const id = Number(urlPath.split('/')[4]);
     const db = readDb();
@@ -402,8 +398,15 @@ const server = http.createServer((req, res) => {
     const db = readDb();
     const user = getSessionUser(req, db);
     const isAdmin = user && user.role === 'admin';
-    const list = db.providers.filter(p => !p.blocked && (p.verified || isAdmin)).map(p => publicProvider(db, p));
-    sendJson(res, 200, list);
+    let list = db.providers.filter(p => !p.blocked && (p.verified || isAdmin));
+
+    // Filters: ?category=&area=
+    const category = (query.get('category') || '').trim();
+    const area = (query.get('area') || '').trim().toLowerCase();
+    if (category) list = list.filter(p => p.category === category);
+    if (area) list = list.filter(p => (p.area || '').toLowerCase().includes(area));
+
+    sendJson(res, 200, list.map(p => publicProvider(db, p)));
     return;
   }
 

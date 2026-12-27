@@ -71,6 +71,9 @@
     }
     .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: var(--brand-green); background: #fff; }
 
+    .filter-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+    .filter-row select, .filter-row input { padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border); font-family: inherit; font-size: 0.9rem; background: var(--bg); }
+
     .photo-upload-row { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; padding: 14px; background: var(--bg); border-radius: 12px; border: 1px solid var(--border); }
     .avatar-preview { width: 68px; height: 68px; border-radius: 50%; object-fit: cover; border: 2px solid var(--brand-green); background: #fff; }
     .work-photos-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 10px; }
@@ -294,7 +297,17 @@
 
       <div id="cust-dir-view" class="hidden">
         <div class="card">
-          <h2>Verified Providers (click a card to view profile or book directly)</h2>
+          <h2>Verified Providers</h2>
+          <div class="filter-row">
+            <select id="filter-category" onchange="loadProviders()">
+              <option value="">All categories</option>
+              <option value="Plumbers">Plumbers</option>
+              <option value="Electricians">Electricians</option>
+              <option value="Hairdressers">Hairdressers</option>
+              <option value="Carpenters">Carpenters</option>
+            </select>
+            <input id="filter-area" placeholder="Search area (e.g. Kabulonga)" oninput="loadProviders()" />
+          </div>
           <div class="dir-grid" id="provider-directory"></div>
         </div>
       </div>
@@ -340,7 +353,6 @@
     </div>
   </div>
 
-  <!-- REVIEW MODAL -->
   <div class="modal-overlay" id="review-modal">
     <div class="modal">
       <button class="modal-close" onclick="document.getElementById('review-modal').classList.remove('open')">✕</button>
@@ -502,7 +514,7 @@
       }
     }
 
-    // PROVIDER LOGIC
+    // PROVIDER
     async function loadMyProviderProfile() {
       const token = localStorage.getItem(TOKEN_KEY);
       const res = await fetch('/api/providers/me', { headers: { 'Authorization': `Bearer ${token}` } });
@@ -699,13 +711,18 @@
       await loadProviderData();
     }
 
-    // CUSTOMER LOGIC
+    // CUSTOMER
     async function loadProviders() {
-      const res = await fetch('/api/providers');
+      const category = document.getElementById('filter-category')?.value || '';
+      const area = document.getElementById('filter-area')?.value.trim() || '';
+      const params = new URLSearchParams();
+      if (category) params.set('category', category);
+      if (area) params.set('area', area);
+      const res = await fetch('/api/providers?' + params.toString());
       const providers = await res.json();
       const dir = document.getElementById('provider-directory');
       dir.innerHTML = '';
-      if (!providers.length) { dir.innerHTML = '<div class="empty">No verified providers yet. Check back soon!</div>'; return; }
+      if (!providers.length) { dir.innerHTML = '<div class="empty">No verified providers match your search.</div>'; return; }
       providers.forEach(p => {
         const card = document.createElement('div');
         card.className = 'dir-card';
