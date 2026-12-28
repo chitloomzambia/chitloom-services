@@ -305,12 +305,10 @@
       return 'https://wa.me/260' + digits;
     }
 
-    // ---------- CYRENE / SIREN SOUND ----------
     function playSirenTone() {
       try {
         if (!activeAudioCtx) activeAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
         const ctx = activeAudioCtx;
-        // Two-tone siren: 660Hz → 880Hz → 660Hz
         const tones = [660, 880, 660];
         let t = ctx.currentTime;
         tones.forEach(freq => {
@@ -616,6 +614,7 @@
                 <select class="assign-select" id="assign-${r.id}">${providerOptions || '<option value="">No providers</option>'}</select>
                 <button class="small accent" onclick="assignProvider(${r.id})">Assign</button>
               ` : ''}
+              <button class="small danger" onclick="deleteRequest(${r.id})">🗑 Delete</button>
             </div>
           </td>
         `;
@@ -644,6 +643,17 @@
       });
       if (res.ok) showDashboard();
       else { const err = await res.json(); alert(err.error || 'Could not assign provider'); }
+    }
+
+    async function deleteRequest(requestId) {
+      if (!confirm('Delete this request permanently? The client and provider will no longer see it.')) return;
+      const token = localStorage.getItem(TOKEN_KEY);
+      const res = await fetch(`/api/admin/requests/${requestId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) showDashboard();
+      else { const err = await res.json(); alert(err.error || 'Could not delete request'); }
     }
 
     function renderBlocked() {

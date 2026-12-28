@@ -254,7 +254,6 @@ const server = http.createServer((req, res) => {
   const urlObj = new URL(req.url, 'http://localhost');
   const query = urlObj.searchParams;
 
-  // Serve uploaded images
   if (urlPath.startsWith('/uploads/')) {
     const fname = path.basename(urlPath.slice('/uploads/'.length));
     const fpath = path.join(UPLOAD_DIR, fname);
@@ -696,7 +695,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // ADMIN: unassign / reopen a booking
+  // ADMIN: unassign / reopen
   if (urlPath.startsWith('/api/admin/requests/') && urlPath.endsWith('/unassign') && req.method === 'POST') {
     const id = Number(urlPath.split('/')[4]);
     const db = readDb();
@@ -711,14 +710,13 @@ const server = http.createServer((req, res) => {
     reqObj.acceptedProviderPhone = null;
     reqObj.directProviderId = null;
     reqObj.directProviderName = null;
-    reqObj.rejectedBy = []; // let everyone see it again
-
+    reqObj.rejectedBy = [];
     writeDb(db);
     sendJson(res, 200, reqObj);
     return;
   }
 
-  // ADMIN: assign a specific provider
+  // ADMIN: assign provider
   if (urlPath.startsWith('/api/admin/requests/') && urlPath.endsWith('/assign') && req.method === 'POST') {
     const id = Number(urlPath.split('/')[4]);
     const db = readDb();
@@ -747,13 +745,28 @@ const server = http.createServer((req, res) => {
 
         const customerUser = dbNow.users.find(u => u.id === reqObj.customerId);
         sendClientAcceptedEmail(customerUser, reqObj, p.name, p.phone);
-
         sendJson(res, 200, reqObj);
       } catch { sendJson(res, 400, { error: 'Invalid data' }); }
     });
     return;
   }
 
+  // ADMIN: delete request permanently
+  if (urlPath.startsWith('/api/admin/requests/') && req.method === 'DELETE') {
+    const id = Number(urlPath.split('/')[4]);
+    const db = readDb();
+    const user = getSessionUser(req, db);
+    if (!user || user.role !== 'admin') return sendJson(res, 403, { error: 'Admin access required' });
+    const before = db.requests.length;
+    db.requests = db.requests.filter(r => r.id !== id);
+    db.reviews = db.reviews.filter(rv => rv.requestId !== id);
+    writeDb(db);
+    if (db.requests.length === before) return sendJson(res, 404, { error: 'Request not found' });
+    sendJson(res, 200, { success: true });
+    return;
+  }
+
+  // ADMIN: edit provider
   if (urlPath.startsWith('/api/admin/providers/') && !urlPath.endsWith('/verify') && !urlPath.endsWith('/block') && req.method === 'PUT') {
     const id = Number(urlPath.split('/')[4]);
     const db = readDb();
